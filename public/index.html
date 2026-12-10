@@ -6,23 +6,51 @@
 <meta name="theme-color" content="#06231f">
 <title>مدير المحل</title>
 <link rel="stylesheet" href="style.css">
-<!-- مكتبة الباركود (يفضل تحميلها محلياً لاحقاً) -->
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 </head>
 <body>
 
-<!-- شاشة الدخول (تظهر أولاً) -->
+<!-- 1. شاشة دخول المالك (التاجر) -->
 <div id="loginScreen" class="screen">
   <div class="login-box">
     <h2 style="text-align:center; margin-bottom: 20px;">🏪 مدير المحل</h2>
     <input id="loginEmail" type="email" placeholder="البريد الإلكتروني" dir="ltr" style="margin-bottom: 10px;">
     <input id="loginPassword" type="password" placeholder="كلمة السر" dir="ltr" style="margin-bottom: 10px;">
-    <button id="loginBtn" class="primary wide" style="margin-top: 10px;">دخول</button>
+    <button id="loginBtn" class="primary wide" style="margin-top: 10px;">دخول المالك</button>
+    <button id="goToStaffLogin" class="wide" style="margin-top: 10px; background:transparent; border:1px solid var(--line); color: var(--txt);">دخول كعامل (للعمال فقط)</button>
     <div id="loginError" class="neg" style="text-align:center; margin-top: 10px; font-size: 13px;"></div>
   </div>
 </div>
 
-<!-- شاشة الحجب (تظهر عند انتهاء الاشتراك) -->
+<!-- 2. شاشة العامل (دخول / تسجيل جديد) -->
+<div id="staffAuthScreen" class="screen hide">
+  <div class="login-box">
+    <h2 style="text-align:center; margin-bottom: 20px;">👷 بوابة العمال</h2>
+    
+    <!-- نموذج الدخول -->
+    <div id="staffLoginForm">
+      <input id="staffUsername" placeholder="اسم المستخدم (مثلاً: amine)" dir="ltr" style="margin-bottom: 10px;">
+      <input id="staffPassword" type="password" placeholder="كلمة السر" dir="ltr" style="margin-bottom: 10px;">
+      <button id="staffLoginBtn" class="primary wide">دخول</button>
+      <button id="showStaffRegisterBtn" class="wide" style="margin-top: 10px; background:transparent; border:1px solid var(--line);">إنشاء حساب جديد (لأول مرة)</button>
+    </div>
+
+    <!-- نموذج التسجيل الجديد -->
+    <div id="staffRegisterForm" class="hide">
+      <p style="text-align:center; font-size:13px; color:var(--mut); margin-bottom:10px;">اطلب من المالك "كود الدعوة" لتتمكن من التسجيل</p>
+      <input id="regStaffUsername" placeholder="اسم مستخدم جديد (بالإنجليزية)" dir="ltr" style="margin-bottom: 10px;">
+      <input id="regStaffPassword" type="password" placeholder="كلمة سر جديدة" dir="ltr" style="margin-bottom: 10px;">
+      <input id="regStaffCode" placeholder="كود الدعوة من المالك (مثال: W-ABC)" dir="ltr" style="margin-bottom: 10px;">
+      <button id="staffRegisterBtn" class="primary wide">تسجيل ودخول</button>
+      <button id="backToStaffLoginBtn" class="wide" style="margin-top: 10px; background:transparent; border:1px solid var(--line);">رجوع</button>
+    </div>
+    
+    <button id="backToOwnerLoginBtn" class="wide" style="margin-top: 15px; background:transparent; border:none; color:var(--mut)">رجوع لدخول المالك</button>
+    <div id="staffAuthError" class="neg" style="text-align:center; margin-top: 10px; font-size: 13px;"></div>
+  </div>
+</div>
+
+<!-- 3. شاشة الحجب (عند انتهاء الاشتراك) -->
 <div id="blockScreen" class="screen hide">
   <div class="login-box">
     <h2 style="text-align:center; color: var(--red);">⛔ انتهى الاشتراك</h2>
@@ -33,7 +61,7 @@
   </div>
 </div>
 
-<!-- التطبيق (يظهر بعد الدخول) -->
+<!-- 4. التطبيق (المالك أو العامل) -->
 <div id="appScreen" class="hide">
   <header class="top">
     <div class="brand"><div class="logo">🏪</div><div><b>مدير المحل</b><small id="roleTxt"></small></div></div>
@@ -131,136 +159,68 @@
     <!-- ============ المخزون ============ -->
     <section id="sec-stock" class="sec">
       <h2>المخزون والشراء</h2>
-
       <div class="card owner-only">
         <h3>🛒 شراء منتج</h3>
-
-        <div class="field">
-          <label>المنتج</label>
-          <select id="pProd"></select>
-        </div>
-
+        <div class="field"><label>المنتج</label><select id="pProd"></select></div>
         <div id="pNew" class="hide">
           <div class="grid2">
-            <div class="field">
-              <label>اسم المنتج الجديد</label>
-              <input id="pName" placeholder="مثال: Marlboro Red">
-            </div>
-            <div class="field">
-              <label>التصنيف</label>
+            <div class="field"><label>اسم المنتج الجديد</label><input id="pName" placeholder="مثال: Marlboro Red"></div>
+            <div class="field"><label>التصنيف</label>
               <select id="pCat">
                 <option value="tobacco">🚬 تبغ</option>
                 <option value="cosmetics">💄 كوسميتيك</option>
                 <option value="other">🛒 أخرى</option>
               </select>
             </div>
-            <div class="field">
-              <label>اسم القطعة الأساسية</label>
-              <input id="pBase" placeholder="سيجارة / قارورة / قطعة">
-            </div>
+            <div class="field"><label>اسم القطعة الأساسية</label><input id="pBase" placeholder="سيجارة / قارورة / قطعة"></div>
           </div>
         </div>
-
         <div class="card" style="background:var(--card2);margin-bottom:10px">
           <h3 style="font-size:13px">📦 الوحدة المشتراة</h3>
           <div class="grid2">
-            <div class="field">
-              <label>اسم الوحدة المشتراة</label>
-              <input id="pUnitName" placeholder="غرطوشة / فاردو / كرتون" list="unitSuggest">
-              <datalist id="unitSuggest">
-                <option value="غرطوشة"></option>
-                <option value="فاردو"></option>
-                <option value="كرتون"></option>
-                <option value="علبة"></option>
-                <option value="عبوة"></option>
-                <option value="كيس"></option>
-              </datalist>
+            <div class="field"><label>اسم الوحدة المشتراة</label><input id="pUnitName" placeholder="غرطوشة / فاردو / كرتون" list="unitSuggest">
+              <datalist id="unitSuggest"><option value="غرطوشة"></option><option value="فاردو"></option><option value="كرتون"></option><option value="علبة"></option><option value="عبوة"></option><option value="كيس"></option></datalist>
             </div>
-            <div class="field">
-              <label>عدد الوحدات المشتراة</label>
-              <input id="pUnits" type="number" data-prev="pur" placeholder="5">
-            </div>
-            <div class="field">
-              <label>سعر الوحدة الواحدة (شراء)</label>
-              <input id="pUnitCost" type="number" data-prev="pur" placeholder="4500">
-            </div>
+            <div class="field"><label>عدد الوحدات المشتراة</label><input id="pUnits" type="number" data-prev="pur" placeholder="5"></div>
+            <div class="field"><label>سعر الوحدة الواحدة (شراء)</label><input id="pUnitCost" type="number" data-prev="pur" placeholder="4500"></div>
           </div>
-
           <div id="pTobFields" class="hide">
             <div class="grid2">
-              <div class="field">
-                <label>عدد العلب في الغرطوشة</label>
-                <input id="pTobBoxes" type="number" data-prev="pur" value="10" placeholder="10">
-              </div>
-              <div class="field">
-                <label>عدد السجائر في العلبة</label>
-                <input id="pTobCigs" type="number" data-prev="pur" value="20" placeholder="20">
-              </div>
+              <div class="field"><label>عدد العلب في الغرطوشة</label><input id="pTobBoxes" type="number" data-prev="pur" value="10"></div>
+              <div class="field"><label>عدد السجائر في العلبة</label><input id="pTobCigs" type="number" data-prev="pur" value="20"></div>
             </div>
           </div>
-
           <div id="pSimpleFields">
-            <div class="field">
-              <label>عدد القطع في الوحدة</label>
-              <input id="pUpp" type="number" data-prev="pur" placeholder="24">
-            </div>
+            <div class="field"><label>عدد القطع في الوحدة</label><input id="pUpp" type="number" data-prev="pur" placeholder="24"></div>
           </div>
-
           <div class="muted" id="pPurPrev" style="margin-top:6px"></div>
         </div>
-
         <div class="card" style="background:var(--card2);margin-bottom:10px">
           <h3 style="font-size:13px">💵 أسعار البيع</h3>
-
           <div id="pTobPrices" class="hide">
             <div class="grid2">
-              <div class="field">
-                <label>سعر بيع السيجارة</label>
-                <input id="pPriceCig" type="number" data-prev="pur" placeholder="25">
-              </div>
-              <div class="field">
-                <label>سعر بيع العلبة</label>
-                <input id="pPriceBox" type="number" data-prev="pur" placeholder="500">
-              </div>
+              <div class="field"><label>سعر بيع السيجارة</label><input id="pPriceCig" type="number" data-prev="pur" placeholder="25"></div>
+              <div class="field"><label>سعر بيع العلبة</label><input id="pPriceBox" type="number" data-prev="pur" placeholder="500"></div>
             </div>
-            <div class="field">
-              <label>سعر بيع الغرطوشة (اختياري)</label>
-              <input id="pPriceCart" type="number" placeholder="5000">
-            </div>
+            <div class="field"><label>سعر بيع الغرطوشة (اختياري)</label><input id="pPriceCart" type="number" placeholder="5000"></div>
           </div>
-
           <div id="pSimplePrices">
             <div class="grid2">
-              <div class="field">
-                <label>سعر بيع القطعة</label>
-                <input id="pPriceBase" type="number" data-prev="pur" placeholder="25">
-              </div>
-              <div class="field">
-                <label>سعر بيع الوحدة المشتراة (اختياري)</label>
-                <input id="pPriceUnit" type="number" placeholder="600">
-              </div>
+              <div class="field"><label>سعر بيع القطعة</label><input id="pPriceBase" type="number" data-prev="pur" placeholder="25"></div>
+              <div class="field"><label>سعر بيع الوحدة المشتراة (اختياري)</label><input id="pPriceUnit" type="number" placeholder="600"></div>
             </div>
           </div>
         </div>
-
         <div class="grid2">
-          <div class="field">
-            <label>حد التنبيه (بالقطعة/السيجارة)</label>
-            <input id="pMin" type="number" value="40">
-          </div>
-          <div class="field">
-            <label>تاريخ الصلاحية</label>
-            <input id="pExp" type="date">
-          </div>
-          <div class="field">
-            <label>يُخصم من</label>
+          <div class="field"><label>حد التنبيه (بالقطعة/السيجارة)</label><input id="pMin" type="number" value="40"></div>
+          <div class="field"><label>تاريخ الصلاحية</label><input id="pExp" type="date"></div>
+          <div class="field"><label>يُخصم من</label>
             <select id="pBox">
               <option value="box_general">🏦 الصندوق العام</option>
               <option value="box_tobacco">🚬 صندوق التبغ</option>
             </select>
           </div>
-          <div class="field">
-            <label>الباركود (اختياري — يُولَّد تلقائياً)</label>
+          <div class="field"><label>الباركود (اختياري)</label>
             <div class="row" style="margin:0">
               <input id="pBarcode" dir="ltr" placeholder="اتركه فارغاً للتوليد">
               <button class="ibtn" data-act="scan" data-target="pBarcode">📷</button>
@@ -268,7 +228,6 @@
             </div>
           </div>
         </div>
-
         <button class="wide primary" data-act="savePurchase">✅ تسجيل الشراء</button>
       </div>
 
@@ -278,31 +237,25 @@
           <div class="field"><label>المزود</label><select id="fbProv" data-prev="fb"></select></div>
           <div class="field"><label>القيمة الاسمية</label><input id="fbFace" type="number" data-prev="fb"></div>
           <div class="field"><label>المبلغ المدفوع فعلاً</label><input id="fbPaid" type="number" data-prev="fb"></div>
-          <div class="field"><label>طريقة الدفع</label>
-            <select id="fbType"><option value="cash">💵 نقداً</option><option value="credit">📝 دين على المحل</option></select>
-          </div>
+          <div class="field"><label>طريقة الدفع</label><select id="fbType"><option value="cash">💵 نقداً</option><option value="credit">📝 دين على المحل</option></select></div>
         </div>
         <div class="muted" id="fbPrev" style="margin-bottom:8px"></div>
         <button class="wide primary" data-act="saveFlexyBuy">✅ تسجيل الشراء</button>
       </div>
-
       <div class="card owner-only"><h3>📋 المخزون</h3><div id="stockList"></div></div>
       <div class="card owner-only"><h3>🏢 المزودون (فليكسي)</h3><div id="supList"></div></div>
-
       <div class="card owner-only">
         <h3>⚙️ عمولات الفليكسي</h3>
         <div class="field"><label>المزود</label><select id="cmProv"></select></div>
         <div id="cmRows"></div>
         <button class="wide" data-act="saveComm">💾 حفظ العمولات</button>
       </div>
-
       <div class="card owner-only"><h3>🧾 سجل المشتريات</h3><div id="purList"></div></div>
     </section>
 
     <!-- ============ الإعدادات ============ -->
     <section id="sec-settings" class="sec">
       <h2>الإعدادات</h2>
-
       <div class="card owner-only">
         <h3>👤 الزبائن والديون</h3>
         <div class="grid2">
@@ -314,26 +267,21 @@
       </div>
 
       <div class="card owner-only">
-        <h3>👥 الحسابات</h3>
+        <h3>👥 العمال (فريق العمل)</h3>
         <div class="grid2">
-          <div class="field"><label>اسم العامل</label><input id="uName"></div>
-          <div class="field"><label>يبيع بالدين؟</label>
-            <select id="uCredit"><option value="false">❌ لا</option><option value="true">✅ نعم</option></select>
-          </div>
+          <div class="field"><label>اسم العامل</label><input id="uName" placeholder="مثال: أمين"></div>
+          <div class="field"><label>يبيع بالدين؟</label><select id="uCredit"><option value="false">❌ لا</option><option value="true">✅ نعم</option></select></div>
         </div>
-        <button class="wide primary" data-act="addUser">➕ إضافة عامل</button>
+        <button class="wide primary" data-act="addUser">➕ إضافة عامل (توليد كود)</button>
         <div id="usersList" style="margin-top:10px"></div>
       </div>
 
       <div class="card owner-only">
         <h3>📅 مصاريف شهرية ثابتة</h3>
-        <div class="muted" style="margin-bottom:8px">تُوزَّع يومياً حسب عدد أيام الشهر الفعلي.</div>
         <div class="grid2">
           <div class="field"><label>البند</label><input id="fixTitle" placeholder="كراء المحل"></div>
           <div class="field"><label>المبلغ الشهري</label><input id="fixAmt" type="number"></div>
-          <div class="field"><label>يُخصم من</label>
-            <select id="fixBox"><option value="box_general">🏦 الصندوق العام</option><option value="box_tobacco">🚬 صندوق التبغ</option><option value="box_flexy">📱 صندوق الفليكسي</option></select>
-          </div>
+          <div class="field"><label>يُخصم من</label><select id="fixBox"><option value="box_general">🏦 الصندوق العام</option><option value="box_tobacco">🚬 صندوق التبغ</option><option value="box_flexy">📱 صندوق الفليكسي</option></select></div>
           <div class="field"><label>تبدأ من</label><input id="fixStart" type="date"></div>
         </div>
         <button class="wide primary" data-act="addFixed">➕ إضافة مصروف ثابت</button>
@@ -343,13 +291,9 @@
       <div class="card owner-only">
         <h3>💸 مصروف لمرة واحدة</h3>
         <div class="grid2">
-          <div class="field"><label>البند</label>
-            <select id="exTitle"><option>إصلاح</option><option>نقل وتموين</option><option>ضرائب ورسوم</option><option>هدايا وضيافة</option><option>أخرى</option></select>
-          </div>
+          <div class="field"><label>البند</label><select id="exTitle"><option>إصلاح</option><option>نقل وتموين</option><option>ضرائب ورسوم</option><option>هدايا وضيافة</option><option>أخرى</option></select></div>
           <div class="field"><label>المبلغ</label><input id="exAmt" type="number"></div>
-          <div class="field"><label>يُخصم من</label>
-            <select id="exBox"><option value="box_general">🏦 الصندوق العام</option><option value="box_tobacco">🚬 صندوق التبغ</option><option value="box_flexy">📱 صندوق الفليكسي</option></select>
-          </div>
+          <div class="field"><label>يُخصم من</label><select id="exBox"><option value="box_general">🏦 الصندوق العام</option><option value="box_tobacco">🚬 صندوق التبغ</option><option value="box_flexy">📱 صندوق الفليكسي</option></select></div>
           <div class="field"><label>ملاحظة</label><input id="exNote"></div>
         </div>
         <button class="wide primary" data-act="addExp">➕ تسجيل المصروف</button>
@@ -393,4 +337,4 @@
 
 <script type="module" src="app.js"></script>
 </body>
-    </html>
+            </html>
