@@ -20,10 +20,10 @@
   </div>
 </noscript>
 
-<!-- التنبيهات — خارج كل الشاشات لتظهر في شاشات الدخول أيضاً -->
+<!-- التنبيهات — خارج كل الشاشات -->
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<!-- 0) شاشة إنشاء حساب تاجر جديد -->
+<!-- 0) شاشة إنشاء حساب تاجر -->
 <div id="signupScreen" class="screen hide">
   <div class="login-box">
     <div class="logo" aria-hidden="true">🏪</div>
@@ -68,7 +68,7 @@
   </div>
 </div>
 
-<!-- 3) شاشة الحجب (عند انتهاء الاشتراك) -->
+<!-- 3) شاشة الحجب (انتهاء الاشتراك) -->
 <div id="blockScreen" class="screen hide">
   <div class="login-box">
     <div class="logo" aria-hidden="true">⛔</div>
@@ -80,7 +80,7 @@
   </div>
 </div>
 
-<!-- 4) التطبيق (المالك أو العامل) -->
+<!-- 4) التطبيق -->
 <div id="appScreen" class="hide">
   <header class="top">
     <div class="brand">
@@ -163,7 +163,6 @@
         <div class="grid3" id="boxPrev"></div>
       </div>
 
-      <!-- شحن الفليكسي -->
       <div class="card">
         <h3>📱 شحن فليكسي</h3>
         <div class="grid2">
@@ -201,7 +200,6 @@
     <section id="sec-stock" class="sec">
       <h2>المخزون والشراء</h2>
 
-      <!-- شراء منتج -->
       <div class="card owner-only">
         <h3>🛒 شراء منتج</h3>
         <div class="field"><label for="pProd">المنتج</label><select id="pProd"></select></div>
@@ -284,7 +282,6 @@
         <button class="wide primary" data-act="savePurchase" type="button">✅ تسجيل الشراء</button>
       </div>
 
-      <!-- شراء رصيد فليكسي -->
       <div class="card owner-only">
         <h3>📥 شراء رصيد فليكسي من المزود</h3>
         <div class="grid2">
@@ -424,6 +421,10 @@
   </div>
 </div>
 
-<script type="module" src="app.js"></script>
+<!-- Firebase + app.js: نستخدم UMD ليعمل من file:// -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
