@@ -1,6 +1,12 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, collection, getDocs, query, where, limit } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { initializeApp, getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {
+  getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut,
+  createUserWithEmailAndPassword, deleteUser
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import {
+  getFirestore, doc, getDoc, setDoc, collection, getDocs, query,
+  orderBy, limit, writeBatch, onSnapshot
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBdbWoef9gVStJk6qA3QTgPOPKZxX05NDU",
@@ -15,12 +21,25 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
+// نسخة ثانية من Auth لإنشاء حسابات العمال دون تسجيل خروج المالك
+let creatorAuthInstance = null;
+function creatorAuth() {
+  if (!creatorAuthInstance) {
+    let capp;
+    try { capp = getApp("staffCreator"); }
+    catch (e) { capp = initializeApp(firebaseConfig, "staffCreator"); }
+    creatorAuthInstance = getAuth(capp);
+  }
+  return creatorAuthInstance;
+}
+
 /* ================= ثوابت ================= */
 const PROV = { Djezzy: "جيزي", Ooredoo: "أوريدو", Mobilis: "موبيليس" };
 const BOXES = { box_general: "🏦 الصندوق العام", box_tobacco: "🚬 صندوق التبغ", box_flexy: "📱 صندوق الفليكسي" };
 const CATS = { tobacco: "🚬 تبغ", cosmetics: "💄 كوسميتيك", other: "🛒 أخرى", flexy: "📱 فليكسي" };
 const OWNER_ONLY = ["home", "stock", "settings"];
 const DEF_TIERS = [{ min: 100, fee: 10 }, { min: 500, fee: 20 }, { min: 1000, fee: 50 }];
+const COLLECTIONS = ["products", "sales", "customers", "expenses", "fixed", "purchases", "flexyBuys", "supPays", "payments"];
 
 /* ================= أدوات ================= */
 const $ = id => document.getElementById(id);
@@ -28,7 +47,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const uid = p => p + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const r2 = n => Math.round((+n || 0) * 100) / 100;
 const r4 = n => Math.round((+n || 0) * 10000) / 10000;
-const num = id => +($(id).value || 0);
+const num = id => +($(id)?.value || 0);
 const sum = (arr, f) => arr.reduce((s, x) => s + (+f(x) || 0), 0);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = n => (+n || 0).toLocaleString("ar-DZ", { maximumFractionDigits: 2 }) + " دج";
@@ -40,10 +59,60 @@ const normCode = s => String(s ?? "").trim().replace(/[\s-]/g, "").replace(/^0+(
 
 function toast(m) {
   const t = $("toast");
-  if(!t) return;
-  t.textContent = m; t.classList.add("show");
+  if (!t) return;
+  t.textContent = m;
+  t.classList.add("show");
   clearTimeout(toast.t);
   toast.t = setTimeout(() => t.classList.remove("show"), 2400);
+}
+
+/* ================= الحالة ================= */
+let S = {
+  shopId: null, name: "محل", role: "owner", userId: null, userName: "المالك",
+  userCredit: false, userCreditLimit: 0,
+  products: [], sales: [], customers: [], payments: [], purchases: [], expenses: [],
+  fixed: [], supPays: [], flexyBuys: [], staff: [], audit: [], expiresAt: null,
+  comm: { Djezzy: clone(DEF_TIERS), Ooredoo: clone(DEF_TIERS), Mobilis: clone(DEF_TIERS) }
+};
+let cart = [], cartHoldId = null, filter = "all", sessFilter = "all";
+
+/* ================= الحفظ المُجزّأ ================= */
+const dirty = new Map();
+let commitChain = Promise.resolve();
+
+function markRef(ref, data) { dirty.set(ref.path, { ref, data, fails: 0 }); }
+function mark(col, obj) { markRef(doc(db, "shops", S.shopId, col, obj.id), obj); }
+
+function commit() {
+  commitChain = commitChain.then(flush).catch(e => console.error("Commit chain:", e));
+  return commitChain;
+}
+
+async function flush() {
+  const entries = [...dirty.entries()];
+  if (!entries.length) return;
+
+  for (let i = 0; i < entries.length; i += 400) {
+    const part = entries.slice(i, i + 400);
+    const batch = writeBatch(db);
+    for (const [, v] of part) batch.set(v.ref, clone(v.data), { merge: true });
+
+    try {
+      await batch.commit();
+      for (const [k, v] of part) if (dirty.get(k) === v) dirty.delete(k);
+    } catch (e) {
+      console.error("Batch error:", e);
+      let gaveUp = false, retry = false;
+      for (const [k, v] of part) {
+        v.fails++;
+        if (v.fails >= 3) { dirty.delete(k); gaveUp = true; }
+        else retry = true;
+      }
+      if (gaveUp) toast("⚠️ تعذر حفظ بعض التغييرات، تحقق من الاتصال");
+      if (retry) setTimeout(() => commit(), 5000);
+      return;
+    }
+  }
 }
 
 /* ================= الباركود ================= */
@@ -73,91 +142,211 @@ function findByBarcode(code) {
   return S.products.find(p => normCode(p.barcode) === c) || null;
 }
 
-/* ================= الحالة ================= */
-let S = {
-  shopId: null, name: "محل", role: "owner", userId: null, userName: "المالك",
-  products: [], sales: [], customers: [], payments: [], purchases: [], expenses: [],
-  fixed: [], supPays: [], flexyBuys: [], users: [], expiresAt: null,
-  comm: { Djezzy: clone(DEF_TIERS), Ooredoo: clone(DEF_TIERS), Mobilis: clone(DEF_TIERS) },
-  audit: []
-};
-
-let cart = [], filter = "all", sessFilter = "all";
-
-// دالة الحفظ في Firebase
-async function save() {
-  if (!S.shopId) return;
-  try {
-    await setDoc(doc(db, "shops", S.shopId), { 
-      name: S.name, 
-      staff: S.users,
-      expiresAt: S.expiresAt 
-    }, { merge: true });
-    for (const p of S.products) await setDoc(doc(db, "shops", S.shopId, "products", p.id), p, { merge: true });
-    for (const s of S.sales) await setDoc(doc(db, "shops", S.shopId, "sales", s.id), s, { merge: true });
-    for (const c of S.customers) await setDoc(doc(db, "shops", S.shopId, "customers", c.id), c, { merge: true });
-    for (const e of S.expenses) await setDoc(doc(db, "shops", S.shopId, "expenses", e.id), e, { merge: true });
-    for (const f of S.fixed) await setDoc(doc(db, "shops", S.shopId, "fixed", f.id), f, { merge: true });
-    for (const pu of S.purchases) await setDoc(doc(db, "shops", S.shopId, "purchases", pu.id), pu, { merge: true });
-    for (const fb of S.flexyBuys) await setDoc(doc(db, "shops", S.shopId, "flexyBuys", fb.id), fb, { merge: true });
-    for (const sp of S.supPays) await setDoc(doc(db, "shops", S.shopId, "supPays", sp.id), sp, { merge: true });
-    for (const pm of S.payments) await setDoc(doc(db, "shops", S.shopId, "payments", pm.id), pm, { merge: true });
-  } catch (e) { console.error("Save error:", e); }
-}
-
-// دالة التحميل من Firebase
-async function loadFromFirebase(shopId) {
-  try {
-    const shopSnap = await getDoc(doc(db, "shops", shopId));
-    if (!shopSnap.exists()) {
-      await setDoc(doc(db, "shops", shopId), { name: "محل جديد", expiresAt: Date.now() + (7 * 24 * 60 * 60 * 1000) }); // 7 أيام تجريبية
-      S.expiresAt = Date.now() + (7 * 24 * 60 * 60 * 1000);
-    } else {
-      const data = shopSnap.data();
-      S.name = data.name || "محل";
-      S.expiresAt = data.expiresAt || null;
-      S.users = data.staff || [];
-    }
-
-    const getCol = async (col) => {
-      const snap = await getDocs(collection(db, "shops", shopId, col));
-      return snap.docs.map(d => d.data());
-    };
-
-    S.products = await getCol("products");
-    S.sales = await getCol("sales");
-    S.customers = await getCol("customers");
-    S.expenses = await getCol("expenses");
-    S.fixed = await getCol("fixed");
-    S.purchases = await getCol("purchases");
-    S.flexyBuys = await getCol("flexyBuys");
-    S.supPays = await getCol("supPays");
-    S.payments = await getCol("payments");
-
-    // فحص الاشتراك
-    if (S.role === "owner" && S.expiresAt && S.expiresAt < Date.now()) {
-      $("blockScreen").classList.remove("hide");
-      $("loginScreen").classList.add("hide");
-      $("appScreen").classList.add("hide");
-      $("blockMsg").textContent = `انتهى اشتراك ${S.name} في ${new Date(S.expiresAt).toLocaleDateString("ar-DZ")}`;
-    } else {
-      $("blockScreen").classList.add("hide");
-    }
-  } catch (e) { console.error("Load error:", e); toast("⚠️ خطأ في تحميل البيانات"); }
-}
-
-const me = () => ({ role: S.role, name: S.userName, id: S.userId });
+/* ================= الجلسة ================= */
+const me = () => ({
+  role: S.role, name: S.userName, id: S.userId,
+  credit: S.userCredit, creditLimit: S.userCreditLimit
+});
 const isOwner = () => S.role === "owner";
-function audit(a) { S.audit.unshift({ date: new Date().toISOString(), by: me().name, a }); }
-const P = id => S.products.find(p => p.id === id);
-const catBox = c => c === "tobacco" ? "box_tobacco" : "box_general";
+const shopCode = () => (S.shopId || "").slice(5).toLowerCase();
+const staffEmail = (login, code) => login + "." + code + "@madhal.app";
 
+function authError(msg) {
+  if ($("loginError")) $("loginError").textContent = msg;
+  if ($("staffAuthError")) $("staffAuthError").textContent = msg;
+}
+
+function showLogin() {
+  $("loginScreen").classList.remove("hide");
+  $("staffAuthScreen").classList.add("hide");
+  $("appScreen").classList.add("hide");
+  $("blockScreen").classList.add("hide");
+  dirty.clear();
+  cart = []; cartHoldId = null;
+  stopListeners();
+}
+
+function showBlock() {
+  $("blockScreen").classList.remove("hide");
+  $("loginScreen").classList.add("hide");
+  $("staffAuthScreen").classList.add("hide");
+  $("appScreen").classList.add("hide");
+  $("blockMsg").textContent = `انتهى اشتراك ${S.name} في ${new Date(S.expiresAt).toLocaleDateString("ar-DZ")}`;
+  stopListeners();
+}
+
+function showApp() {
+  $("loginScreen").classList.add("hide");
+  $("staffAuthScreen").classList.add("hide");
+  $("blockScreen").classList.add("hide");
+  $("appScreen").classList.remove("hide");
+  initSelects();
+  renderAll();
+  startListeners();
+}
+
+/* ================= المستمعون ================= */
+const unsubs = [];
+let listenersActive = false;
+
+function stopListeners() {
+  while (unsubs.length) { try { unsubs.pop()(); } catch (e) {} }
+  listenersActive = false;
+}
+
+function startListeners() {
+  if (listenersActive || !S.shopId) return;
+  listenersActive = true;
+
+  const renderCurrent = () => {
+    const cur = (document.querySelector(".sec.active") || { id: "sec-products" }).id.slice(4);
+    const R = { home: renderHome, products: renderProducts, cart: renderCartAll,
+                sessions: renderSessions, stock: renderStock, settings: renderSettings };
+    try { if (R[cur]) R[cur](); } catch (e) { console.error(e); }
+  };
+
+  for (const c of COLLECTIONS) {
+    unsubs.push(onSnapshot(collection(db, "shops", S.shopId, c),
+      snap => { S[c] = snap.docs.map(d => d.data()); renderCurrent(); },
+      err => console.warn("snapshot " + c + ":", err)));
+  }
+
+  // إعدادات العمولات
+  unsubs.push(onSnapshot(doc(db, "shops", S.shopId, "settings", "comm"),
+    snap => {
+      if (snap.exists()) {
+        for (const pv of Object.keys(PROV)) if (Array.isArray(snap.data()[pv])) S.comm[pv] = snap.data()[pv];
+        try { renderProducts(); fxPrev(); } catch (e) {}
+      }
+    }, () => {}));
+
+  // حالة المستخدم الحالي (إيقاف فوري)
+  if (S.userId) {
+    unsubs.push(onSnapshot(doc(db, "users", S.userId),
+      snap => {
+        if (!snap.exists() || snap.data().active === false) {
+          toast("⛔ تم إيقاف حسابك");
+          signOut(auth);
+        }
+      }, () => {}));
+  }
+
+  // للمالك فقط: العمال وسجل الرقابة
+  if (isOwner()) {
+    unsubs.push(onSnapshot(collection(db, "shops", S.shopId, "staff"),
+      snap => { S.staff = snap.docs.map(d => d.data()); try { renderSettings(); } catch (e) {} },
+      () => {}));
+    unsubs.push(onSnapshot(
+      query(collection(db, "shops", S.shopId, "audit"), orderBy("date", "desc"), limit(50)),
+      snap => { S.audit = snap.docs.map(d => d.data()); try { renderSettings(); } catch (e) {} },
+      () => {}));
+  }
+}
+
+/* ================= التحميل الأولي ================= */
+async function loadShop() {
+  try {
+    const shopSnap = await getDoc(doc(db, "shops", S.shopId));
+    if (!shopSnap.exists()) {
+      await signOut(auth);
+      authError("هذا المحل غير مُعدّ بعد");
+      return false;
+    }
+    const sd = shopSnap.data();
+    S.name = sd.name || "محل";
+    S.expiresAt = sd.expiresAt || null;
+    if (S.expiresAt && S.expiresAt < Date.now()) { showBlock(); return false; }
+
+    const col = async c => (await getDocs(collection(db, "shops", S.shopId, c))).docs.map(d => d.data());
+    const results = await Promise.all(COLLECTIONS.map(c => col(c)));
+    COLLECTIONS.forEach((c, i) => { S[c] = results[i]; });
+
+    const cs = await getDoc(doc(db, "shops", S.shopId, "settings", "comm"));
+    if (cs.exists()) {
+      for (const pv of Object.keys(PROV)) if (Array.isArray(cs.data()[pv])) S.comm[pv] = cs.data()[pv];
+    }
+
+    if (isOwner()) {
+      S.staff = await col("staff");
+      const auditSnap = await getDocs(query(collection(db, "shops", S.shopId, "audit"), orderBy("date", "desc"), limit(50)));
+      S.audit = auditSnap.docs.map(d => d.data());
+    } else {
+      S.staff = []; S.audit = [];
+    }
+    return true;
+  } catch (e) {
+    console.error("loadShop:", e);
+    return false;
+  }
+}
+
+async function enterSession(user) {
+  try {
+    const us = await getDoc(doc(db, "users", user.uid));
+    if (!us.exists() || !us.data().shopId || us.data().active === false) {
+      await signOut(auth);
+      authError("هذا الحساب غير مرتبط بمحل أو تم إيقافه");
+      return;
+    }
+    const d = us.data();
+    Object.assign(S, {
+      shopId: d.shopId, role: d.role === "owner" ? "owner" : "staff",
+      userName: d.name || "مستخدم", userId: user.uid,
+      userCredit: !!d.credit, userCreditLimit: Number(d.creditLimit) || 0
+    });
+    if (await loadShop()) showApp();
+    else { await signOut(auth); authError("تعذر تحميل بيانات المحل"); }
+  } catch (e) {
+    console.error("enterSession:", e);
+    await signOut(auth);
+    authError("تعذر تحميل البيانات");
+  }
+}
+
+onAuthStateChanged(auth, async user => {
+  if (user) await enterSession(user);
+  else showLogin();
+});
+
+async function signIn(email, password) {
+  if (!email || !password) return authError("أدخل البيانات");
+  authError("");
+  try { await signInWithEmailAndPassword(auth, email, password); }
+  catch (e) { authError("تعذر تسجيل الدخول، تحقق من البيانات"); }
+}
+
+/* ================= ربط أحداث الدخول ================= */
+$("loginBtn").onclick = () => signIn($("loginEmail").value.trim(), $("loginPassword").value);
+
+$("staffLoginBtn")?.addEventListener("click", () => {
+  const u = $("staffUsername").value.trim().toLowerCase();
+  const code = $("staffShop").value.trim().toLowerCase();
+  if (!u || !code) return authError("أدخل اسم الدخول وكود المحل");
+  if (!/^[a-z0-9_]{2,20}$/.test(u)) return authError("اسم الدخول غير صالح");
+  signIn(staffEmail(u, code), $("staffPassword").value);
+});
+$("goToStaffLogin")?.addEventListener("click", () => {
+  $("loginScreen").classList.add("hide");
+  $("staffAuthScreen").classList.remove("hide");
+});
+$("backToOwnerLoginBtn")?.addEventListener("click", () => {
+  $("staffAuthScreen").classList.add("hide");
+  $("loginScreen").classList.remove("hide");
+});
+$("blockLogout").onclick = () => signOut(auth);
+
+/* ================= الوحدات والمخزون ================= */
 function setU(p, name, factor, price) {
+  if (!(factor > 0) || !(price >= 0)) return false;
   const u = p.units.find(x => x.name === name);
   if (u) { u.factor = factor; u.price = price; }
   else p.units.push({ name, factor, price });
   p.units.sort((a, b) => a.factor - b.factor);
+  return true;
 }
+const P = id => S.products.find(p => p.id === id);
+const catBox = c => c === "tobacco" ? "box_tobacco" : "box_general";
+
 function stockText(p) {
   let rem = p.stock; const parts = [];
   for (const u of [...p.units].filter(u => u.factor > 1).sort((a, b) => b.factor - a.factor)) {
@@ -166,6 +355,12 @@ function stockText(p) {
   }
   if (rem > 0 || !parts.length) parts.push(r2(rem) + " " + p.base);
   return parts.join(" + ");
+}
+
+function audit(a) {
+  const e = { id: uid("a"), date: new Date().toISOString(), by: me().name || "مجهول", byId: me().id, a };
+  S.audit.unshift(e);
+  mark("audit", e);
 }
 
 /* ================= الفترات والإحصائيات ================= */
@@ -178,6 +373,23 @@ function range(k) {
 }
 const inR = (iso, r) => { const d = new Date(iso); return d >= r.from && d <= r.to; };
 
+function fixedShareAll(untilIso = new Date()) {
+  const out = { box_general: 0, box_tobacco: 0, box_flexy: 0 };
+  if (!S.fixed.length) return out;
+  const earliest = S.fixed.map(f => f.start).sort()[0];
+  let d = new Date(earliest + "T00:00:00");
+  d = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const end = new Date(untilIso);
+  for (let g = 0; d <= end && g < 4000; g++, d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+    const k = ymd(d), m = daysIn(d.getFullYear(), d.getMonth());
+    for (const f of S.fixed) if (f.start <= k && (!f.end || k <= f.end)) {
+      if (f.box in out) out[f.box] += f.amount / m;
+    }
+  }
+  for (const b of Object.keys(out)) out[b] = r2(out[b]);
+  return out;
+}
+
 function fixedShare(r) {
   if (!S.fixed.length) return 0;
   const earliest = S.fixed.map(f => f.start).sort()[0];
@@ -188,21 +400,6 @@ function fixedShare(r) {
   for (let g = 0; d <= end && g < 4000; g++, d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
     const k = ymd(d), m = daysIn(d.getFullYear(), d.getMonth());
     for (const f of S.fixed) if (f.start <= k && (!f.end || k <= f.end)) n += f.amount / m;
-  }
-  return r2(n);
-}
-function fixedShareByBox(box, untilIso = new Date()) {
-  if (!S.fixed.length) return 0;
-  const boxFixed = S.fixed.filter(f => f.box === box);
-  if (!boxFixed.length) return 0;
-  const earliest = boxFixed.map(f => f.start).sort()[0];
-  let d = new Date(earliest + "T00:00:00");
-  d = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const end = new Date(untilIso);
-  let n = 0;
-  for (let g = 0; d <= end && g < 4000; g++, d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
-    const k = ymd(d), m = daysIn(d.getFullYear(), d.getMonth());
-    for (const f of boxFixed) if (f.start <= k && (!f.end || k <= f.end)) n += f.amount / m;
   }
   return r2(n);
 }
@@ -228,34 +425,60 @@ function stats(k) {
   };
 }
 
-/* ================= الصناديق والديون ================= */
-function boxBal(b, untilIso = new Date()) {
-  let v = 0;
+/* ================= الديون والصناديق ================= */
+function paidBySale() {
+  const out = new Map();
+  const byCust = new Map();
   for (const s of S.sales) {
-    if (s.status !== "closed" || s.payType !== "cash") continue;
-    for (const i of s.items) if (i.box === b) v += i.total;
-  }
-  for (const s of S.sales) {
-    if (s.status !== "returned" || s.payType !== "cash") continue;
-    for (const i of s.items) if (i.box === b) v -= i.total;
-  }
-  for (const pm of S.payments) {
-    const custSales = S.sales.filter(s => s.status === "closed" && s.payType === "credit" && s.customerId === pm.customerId);
-    const totalDebt = sum(custSales, s => s.total);
-    if (totalDebt <= 0) continue;
-    const payRatio = pm.amount / totalDebt;
-    for (const s of custSales) {
-      for (const i of s.items) {
-        if (i.box === b) v += i.total * payRatio;
-      }
+    if (s.status === "closed" && s.payType === "credit" && s.customerId) {
+      if (!byCust.has(s.customerId)) byCust.set(s.customerId, []);
+      byCust.get(s.customerId).push(s);
     }
   }
-  for (const e of S.expenses) if (e.box === b) v -= e.amount;
-  v -= fixedShareByBox(b, untilIso);
-  for (const p of S.purchases) if (p.box === b) v -= p.total;
-  for (const f of S.flexyBuys) if (f.box === b && f.type === "cash") v -= f.paid;
-  if (b === "box_flexy") v -= sum(S.supPays, x => x.amount);
-  return r2(v);
+  for (const [cid, list] of byCust) {
+    list.sort((a, b) => String(a.closedAt || a.date).localeCompare(String(b.closedAt || b.date)));
+    let pool = sum(S.payments.filter(p => p.customerId === cid), p => p.amount);
+    for (const s of list) {
+      const pay = Math.min(Math.max(pool, 0), s.total);
+      out.set(s.id, r2(pay));
+      pool -= pay;
+    }
+  }
+  return out;
+}
+
+function boxBalances(untilIso = new Date()) {
+  const bal = { box_general: 0, box_tobacco: 0, box_flexy: 0 };
+  const add = (box, v) => { if (box in bal) bal[box] += v; };
+
+  for (const s of S.sales) {
+    if (s.status !== "closed") continue;
+    if (s.payType === "cash") for (const i of s.items) add(i.box, i.total);
+  }
+
+  const paid = paidBySale();
+  for (const s of S.sales) {
+    if (s.status !== "closed" || s.payType !== "credit") continue;
+    const p = paid.get(s.id) || 0;
+    if (!(s.total > 0) || p <= 0) continue;
+    for (const i of s.items) add(i.box, i.total * p / s.total);
+  }
+
+  for (const s of S.sales) {
+    if (s.status === "returned" && s.payType === "cash") {
+      for (const i of s.items) add(i.box, -i.total);
+    }
+  }
+
+  for (const e of S.expenses) add(e.box, -e.amount);
+  const fAll = fixedShareAll(untilIso);
+  for (const b of Object.keys(bal)) bal[b] -= fAll[b];
+  for (const p of S.purchases) add(p.box, -p.total);
+  for (const f of S.flexyBuys) if (f.type === "cash") add(f.box, -f.paid);
+  bal.box_flexy -= sum(S.supPays, x => x.amount);
+
+  for (const b of Object.keys(bal)) bal[b] = r2(bal[b]);
+  return bal;
 }
 
 const custDebt = id => r2(
@@ -265,11 +488,11 @@ const custDebt = id => r2(
 
 function flexyStock(pv) {
   const b = S.flexyBuys.filter(x => x.provider === pv);
-  const face = sum(b, x => x.face), paid = sum(b, x => x.paid);
+  const face = sum(b, x => x.face);
   let sold = 0;
   for (const s of S.sales) if (s.status === "closed")
     for (const i of s.items) if (i.type === "flexy" && i.provider === pv) sold += i.face;
-  return { rem: r2(face - sold), face, ratio: face ? paid / face : 0 };
+  return { rem: r2(face - sold), face, ratio: face ? sum(b, x => x.paid) / face : 0 };
 }
 function feeOf(pv, amt) {
   const t = [...S.comm[pv]].sort((a, b) => a.min - b.min);
@@ -277,6 +500,15 @@ function feeOf(pv, amt) {
   let f = null;
   for (const x of t) if (amt >= x.min) f = x.fee;
   return f;
+}
+function tiersText(pv) {
+  const t = [...S.comm[pv]].sort((a, b) => a.min - b.min);
+  if (!t.length) return "لا توجد شرائح";
+  return t.map((x, i) => {
+    const next = t[i + 1];
+    const range = next ? `من ${x.min} إلى ${next.min - 1}` : `من ${x.min} فما فوق`;
+    return `${range} — العمولة ${x.fee} دج`;
+  }).join("<br>");
 }
 function supDebt(pv) {
   const c = sum(S.flexyBuys.filter(b => b.provider === pv && b.type === "credit"), b => b.paid);
@@ -294,7 +526,10 @@ async function openScanner(target) {
   if (typeof Html5Qrcode === "undefined") { toast("⚠️ مكتبة الباركود غير متاحة"); closeScanner(); return; }
   try {
     scanner = new Html5Qrcode("camReader");
-    await scanner.start({ facingMode: "environment" }, { fps: 12, qrbox: (w, h) => ({ width: Math.floor(Math.min(w, 500) * 0.9), height: Math.floor(Math.min(h, 500) * 0.35) }) }, onScan, () => {});
+    await scanner.start(
+      { facingMode: "environment" },
+      { fps: 12, qrbox: (w, h) => ({ width: Math.floor(Math.min(w, 500) * 0.9), height: Math.floor(Math.min(h, 500) * 0.35) }) },
+      onScan, () => {});
   } catch (e) { toast("⚠️ تعذر فتح الكاميرا"); closeScanner(); }
 }
 async function closeScanner() {
@@ -309,18 +544,14 @@ async function onScan(text) {
     const code = String(text || "").trim(), target = scanInto;
     await closeScanner();
     if (!code) return;
-
     if (target === "sell") {
       const p = findByBarcode(code);
       go("cart");
       if (p) {
         if (p.units.length > 1) openUnits(p);
         else addProduct(p.id, 0);
-      } else if (isOwner()) {
-        showLink(code);
-      } else {
-        toast("❓ باركود غير مسجل");
-      }
+      } else if (isOwner()) showLink(code);
+      else toast("❓ باركود غير مسجل");
     } else if (target) {
       const existing = findByBarcode(code);
       if (existing) { toast("⚠️ الباركود مسجل: " + existing.name); return; }
@@ -329,6 +560,7 @@ async function onScan(text) {
     }
   } finally { scanBusy = false; }
 }
+
 function showLink(code) {
   const lb = $("linkBox");
   lb.classList.remove("hide");
@@ -336,8 +568,8 @@ function showLink(code) {
     <div class="muted" style="margin-bottom:8px">اختر المنتج لربط هذا الباركود به</div>
     <select id="linkSel">${S.products.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select>
     <div class="row" style="margin-top:10px">
-      <button class="primary" data-act="link" data-code="${esc(code)}">🔗 ربط</button>
-      <button data-act="hideLink">إغلاق</button>
+      <button class="primary" data-act="link" data-code="${esc(code)}" type="button">🔗 ربط</button>
+      <button data-act="hideLink" type="button">إغلاق</button>
     </div>`;
 }
 function doLink(code) {
@@ -347,16 +579,22 @@ function doLink(code) {
   if (!p) return;
   if (barcodeTaken(code, pid)) return toast("الباركود مسجل لمنتج آخر");
   p.barcode = code;
+  mark("products", p);
   audit("ربط باركود بـ " + p.name);
   $("linkBox").classList.add("hide");
-  save(); renderAll(); toast("✅ تم الربط");
+  commit(); renderAll(); toast("✅ تم الربط");
 }
+
 function openBar(pid) {
   const p = P(pid);
   sheet("🔢 باركود " + p.name, `
-    <div class="field"><label>الباركود الحالي</label><input id="bcIn" dir="ltr" value="${esc(p.barcode || "")}" placeholder="امسح أو أدخل أو ولّد"></div>
-    <div class="row"><button data-act="scan" data-target="bcIn">📷 مسح</button><button data-act="genBarcode" data-target="bcIn">🎲 توليد</button></div>
-    <button class="wide primary" style="margin-top:10px" data-act="saveBar" data-pid="${pid}">حفظ</button>`);
+    <div class="field"><label for="bcIn">الباركود الحالي</label>
+      <input id="bcIn" dir="ltr" value="${esc(p.barcode || "")}" placeholder="امسح أو أدخل أو ولّد" maxlength="30"></div>
+    <div class="row">
+      <button data-act="scan" data-target="bcIn" type="button">📷 مسح</button>
+      <button data-act="genBarcode" data-target="bcIn" type="button">🎲 توليد</button>
+    </div>
+    <button class="wide primary" style="margin-top:10px" data-act="saveBar" data-pid="${pid}" type="button">حفظ</button>`);
 }
 function saveBar(pid) {
   const p = P(pid), c = $("bcIn").value.trim();
@@ -365,29 +603,49 @@ function saveBar(pid) {
   const taken = barcodeTaken(c, pid);
   if (taken) return toast("الباركود مستخدم: " + taken.name);
   p.barcode = c;
+  mark("products", p);
   audit("عدّل باركود " + p.name);
-  closeSheet(); save(); renderAll(); toast("✅ تم");
+  closeSheet(); commit(); renderAll(); toast("✅ تم");
 }
 
 /* ================= الورقة السفلية ================= */
-function sheet(title, html) { $("shTitle").textContent = title; $("shBody").innerHTML = html; $("sheet").classList.add("show"); }
-function closeSheet() { $("sheet").classList.remove("show"); }
-function openUnits(p) {
-  sheet(p.name, p.units.map((u, i) => `<button class="pill" data-act="unit" data-pid="${p.id}" data-idx="${i}">${esc(u.name)} — ${fmt(u.price)} <small>(متاح ${Math.floor(p.stock / u.factor)})</small></button>`).join(""));
+function sheet(title, html) {
+  $("shTitle").textContent = title;
+  $("shBody").innerHTML = html;
+  $("sheet").classList.add("show");
 }
+function closeSheet() { $("sheet").classList.remove("show"); }
+
+function openUnits(p) {
+  sheet(p.name, p.units.map((u, i) => {
+    const n = Math.floor(p.stock / u.factor);
+    const avail = n > 0 ? `متاح ${n}` : "غير متاح بهذه الوحدة";
+    return `<button class="pill" data-act="unit" data-pid="${p.id}" data-idx="${i}" type="button">${esc(u.name)} — ${fmt(u.price)} <small>(${avail})</small></button>`;
+  }).join(""));
+}
+
 function openPrice(pid) {
   const p = P(pid);
-  sheet("✏️ أسعار " + p.name, p.units.map((u, i) => `<label class="lbl">${esc(u.name)} (دج)</label><input id="sp_${i}" type="number" value="${u.price}">`).join("") + `<button class="wide primary" style="margin-top:12px" data-act="savePrice" data-pid="${pid}">حفظ</button>`);
+  sheet("✏️ أسعار " + p.name, p.units.map((u, i) =>
+    `<label class="lbl" for="sp_${i}">${esc(u.name)} (دج)</label>
+     <input id="sp_${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${u.price}">`).join("") +
+    `<button class="wide primary" style="margin-top:12px" data-act="savePrice" data-pid="${pid}" type="button">حفظ</button>`);
 }
 function savePrice(pid) {
   const p = P(pid);
   const np = p.units.map((u, i) => +($("sp_" + i).value || 0));
   if (np.some(x => !(x > 0))) return toast("سعر غير صالح");
   p.units.forEach((u, i) => u.price = np[i]);
+  mark("products", p);
   audit("عدّل أسعار " + p.name);
-  closeSheet(); save(); renderAll(); toast("✅ تم");
-  }
+  closeSheet(); commit(); renderAll(); toast("✅ تم");
+}
+
 /* ================= الكاشير ================= */
+function inCartBase(pid, skip) {
+  return sum(cart.filter((i, j) => j !== skip && i.type === "product" && i.pid === pid), i => i.qty * i.factor);
+}
+
 function addProduct(pid, idx) {
   const p = P(pid);
   if (!p) return;
@@ -395,15 +653,14 @@ function addProduct(pid, idx) {
   const u = p.units[idx ?? 0];
   const e = cart.findIndex(i => i.type === "product" && i.pid === pid && i.unit === u.name);
   const have = e >= 0 ? cart[e].qty : 0;
-  if (p.stock < inCartBase(pid, e) + (have + 1) * u.factor) return toast("مخزون غير كافٍ");
+  const neededBase = inCartBase(pid, e) + (have + 1) * u.factor;
+  if (p.stock < neededBase) return toast("مخزون غير كافٍ");
   if (e >= 0) cart[e].qty++;
   else cart.push({ type: "product", pid, name: p.name, unit: u.name, factor: u.factor, qty: 1, price: u.price, cost: p.avgCost, cat: p.category, box: catBox(p.category) });
   toast("🛒 " + p.name);
   renderAll();
 }
-function inCartBase(pid, skip) {
-  return sum(cart.filter((i, j) => j !== skip && i.type === "product" && i.pid === pid), i => i.qty * i.factor);
-}
+
 function changeQty(i, d) {
   const it = cart[i];
   if (!it || it.type === "flexy") return;
@@ -414,6 +671,7 @@ function changeQty(i, d) {
   it.qty = n;
   renderAll();
 }
+
 function addFlexy() {
   const pv = $("fxProv").value, amt = Math.floor(num("fxAmt"));
   if (!(amt > 0)) return toast("أدخل المبلغ");
@@ -428,20 +686,31 @@ function addFlexy() {
   toast("➕ شحن " + amt + " دج");
   renderAll();
 }
+
 function cartTotals() {
   const bx = {};
   let t = 0;
   for (const i of cart) { const lt = i.qty * i.price; t += lt; bx[i.box] = (bx[i.box] || 0) + lt; }
   return { t: r2(t), bx };
 }
+
+function cartCogs() {
+  return r2(sum(cart, i => i.type === "flexy" ? i.cost : i.qty * i.factor * i.cost));
+}
+
 function checkout() {
   if (!cart.length) return toast("السلة فارغة");
   const u = me(), pt = $("payType").value, cid = $("saleCust").value;
+  const total = r2(sum(cart, i => i.qty * i.price));
+
   if (pt === "credit") {
     if (!(u.role === "owner" || u.credit)) return toast("غير مسموح بالدين");
     if (cart.some(i => i.type === "flexy")) return toast("الفليكسي نقداً فقط");
-    if (!cid) return toast("اختر الزبون");
+    if (!cid || !S.customers.some(c => c.id === cid)) return toast("اختر الزبون");
+    if (!isOwner() && u.creditLimit > 0 && total > u.creditLimit)
+      return toast(`الحد الأقصى للبيع بالدين ${fmt(u.creditLimit)}`);
   }
+
   const need = {}, fneed = {};
   for (const i of cart) {
     if (i.type === "product") need[i.pid] = (need[i.pid] || 0) + i.qty * i.factor;
@@ -450,63 +719,108 @@ function checkout() {
   for (const pid in need) {
     const p = P(pid);
     if (!p || p.stock < need[pid]) return toast("مخزون غير كافٍ: " + (p ? p.name : ""));
-    if (!p.barcode) p.barcode = genInternalBarcode();
   }
   for (const pv in fneed) if (flexyStock(pv).rem < fneed[pv]) return toast("رصيد " + PROV[pv] + " غير كافٍ");
+
+  for (const pid in need) {
+    const p = P(pid);
+    if (!p.barcode) p.barcode = genInternalBarcode();
+    p.stock = r2(p.stock - need[pid]);
+    mark("products", p);
+  }
 
   const items = cart.map(i => ({
     ...i, total: r2(i.qty * i.price),
     cogs: i.type === "flexy" ? r2(i.cost) : r2(i.qty * i.factor * i.cost),
     qtyBase: i.type === "flexy" ? 0 : i.qty * i.factor
   }));
-  for (const i of items) if (i.type === "product") { const p = P(i.pid); p.stock = r2(p.stock - i.qtyBase); }
 
-  const now = new Date().toISOString(), total = r2(sum(items, i => i.total));
-  S.sales.unshift({
-    id: uid("s"), date: now, closedAt: now, status: "closed", payType: pt,
+  const now = new Date().toISOString();
+  const itemsTotal = r2(sum(items, i => i.total));
+  const fields = {
+    date: now, closedAt: now, status: "closed", payType: pt,
     customerId: pt === "credit" ? cid : null, seller: u.name, sellerId: u.id,
-    items, total, cogs: r2(sum(items, i => i.cogs))
-  });
-  audit("بيع بقيمة " + fmt(total));
-  cart = [];
+    items, total: itemsTotal, cogs: r2(sum(items, i => i.cogs))
+  };
+
+  let sale;
+  if (cartHoldId && (sale = S.sales.find(x => x.id === cartHoldId))) {
+    Object.assign(sale, fields);
+  } else {
+    sale = { id: uid("s"), ...fields };
+    S.sales.unshift(sale);
+  }
+  mark("sales", sale);
+  audit("بيع بقيمة " + fmt(itemsTotal));
+
+  cart = []; cartHoldId = null;
   $("payType").value = "cash";
-  save(); renderAll(); toast("✅ تم البيع");
+  commit(); renderAll(); toast("✅ تم البيع");
 }
+
 function hold() {
   if (!cart.length) return toast("السلة فارغة");
-  S.sales.unshift({
-    id: uid("s"), date: new Date().toISOString(), status: "open", payType: $("payType").value,
-    customerId: $("saleCust").value || null, seller: me().name, sellerId: me().id,
-    items: clone(cart), total: r2(sum(cart, i => i.qty * i.price))
-  });
-  cart = [];
-  save(); renderAll(); toast("⏸ عُلّقت الفاتورة");
+  const pt = $("payType").value, cid = $("saleCust").value || null;
+  if (pt === "credit") {
+    if (!cid) return toast("اختر الزبون قبل تعليق فاتورة الدين");
+    if (cart.some(i => i.type === "flexy")) return toast("الفليكسي نقداً فقط");
+  }
+  const items = clone(cart), total = r2(sum(cart, i => i.qty * i.price));
+  let sale = cartHoldId ? S.sales.find(x => x.id === cartHoldId) : null;
+  if (sale) {
+    Object.assign(sale, { items, total, payType: pt, customerId: cid });
+  } else {
+    sale = {
+      id: uid("s"), date: new Date().toISOString(), status: "open", payType: pt,
+      customerId: cid, seller: me().name, sellerId: me().id, items, total
+    };
+    S.sales.unshift(sale);
+  }
+  mark("sales", sale);
+  cart = []; cartHoldId = null;
+  commit(); renderAll(); toast("⏸ عُلّقت الفاتورة");
 }
+
 function resume(id) {
-  const s = S.sales.find(x => x.id === id);
+  const s = S.sales.find(x => x.id === id && x.status === "open");
   if (!s) return;
   cart = clone(s.items);
-  S.sales = S.sales.filter(x => x.id !== id);
+  cartHoldId = s.id;
+  go("cart");
   $("payType").value = s.payType || "cash";
-  save(); go("cart"); toast("▶️ تم استئناف الفاتورة");
+  renderCartAll();
+  $("saleCust").value = s.customerId || "";
+  toast("▶️ تم استئناف الفاتورة");
 }
+
 function voidSess(id) {
   const s = S.sales.find(x => x.id === id);
   if (!s || s.status !== "open") return;
   if (!isOwner() && s.sellerId !== me().id) return toast("غير مسموح");
   s.status = "voided";
+  if (cartHoldId === id) cartHoldId = null;
+  mark("sales", s);
   audit("ألغى فاتورة معلقة");
-  save(); renderAll(); toast("تم الإلغاء");
+  commit(); renderAll(); toast("تم الإلغاء");
 }
+
 function giveBack(id) {
   if (!isOwner()) return toast("للمالك فقط");
   const s = S.sales.find(x => x.id === id);
   if (!s || s.status !== "closed") return;
+  if (s.payType === "credit") {
+    const paid = paidBySale().get(s.id) || 0;
+    if (paid > 0) return toast("⚠️ لا يمكن إرجاع فاتورة دين مسدّدة جزئياً. عدّل السداد أولاً");
+  }
   if (!confirm("إرجاع هذه الفاتورة كاملة؟")) return;
-  for (const i of s.items) if (i.type === "product") { const p = P(i.pid); if (p) p.stock = r2(p.stock + i.qtyBase); }
+  for (const i of s.items) if (i.type === "product") {
+    const p = P(i.pid);
+    if (p) { p.stock = r2(p.stock + i.qtyBase); mark("products", p); }
+  }
   s.status = "returned"; s.returnedAt = new Date().toISOString();
+  mark("sales", s);
   audit("أرجع فاتورة " + fmt(s.total));
-  save(); renderAll(); toast("↩️ تم الإرجاع");
+  commit(); renderAll(); toast("↩️ تم الإرجاع");
 }
 
 /* ================= العرض ================= */
@@ -515,35 +829,61 @@ function renderCart() {
   $("cartCount").textContent = cart.length ? "(" + cart.length + ")" : "";
   const t = cartTotals();
   $("cartTotal").textContent = fmt(t.t);
+
+  const pe = $("cartProfit");
+  if (pe) {
+    const profit = r2(t.t - cartCogs());
+    pe.innerHTML = cart.length && isOwner()
+      ? `الربح المتوقع: <b class="${profit >= 0 ? "pos" : "neg"}">${fmt(profit)}</b>`
+      : "";
+  }
+
   $("cartList").innerHTML = cart.length ? cart.map((i, idx) => `
     <div class="line">
       <div><b>${esc(i.name)}</b><small>${esc(i.unit)} × ${fmt(i.price)} = ${fmt(i.qty * i.price)}</small></div>
       <div class="qty">
-        ${i.type === "flexy" ? "" : `<button class="small" data-act="qty" data-i="${idx}" data-d="-1">−</button><span>${i.qty}</span><button class="small" data-act="qty" data-i="${idx}" data-d="1">+</button>`}
-        <button class="small danger" data-act="rm" data-i="${idx}">✕</button>
+        ${i.type === "flexy" ? "" : `<button class="small" data-act="qty" data-i="${idx}" data-d="-1" type="button">−</button><span>${i.qty}</span><button class="small" data-act="qty" data-i="${idx}" data-d="1" type="button">+</button>`}
+        <button class="small danger" data-act="rm" data-i="${idx}" type="button">✕</button>
       </div>
     </div>`).join("") : '<div class="empty">السلة فارغة</div>';
+
   $("boxPrev").innerHTML = Object.keys(BOXES).map(b => `<div class="bx"><small>${BOXES[b]}</small><b>${fmt(t.bx[b] || 0)}</b></div>`).join("");
 }
+
 function fxPrev() {
   if (!$("fxProv") || !$("fxAmt")) return;
-  const pv = $("fxProv").value, a = Math.floor(num("fxAmt")), st = flexyStock(pv);
-  if (!a) { $("fxPrev").textContent = "المتاح لدى المزود: " + fmt(st.rem); return; }
+  const pv = $("fxProv").value, a = Math.floor(num("fxAmt"));
+  if ($("feeTable")) $("feeTable").innerHTML = tiersText(pv);
+  if (!a) { $("fxPrev").textContent = ""; return; }
   const f = feeOf(pv, a);
-  $("fxPrev").innerHTML = f === null ? "⚠️ أقل من الحد الأدنى" : `العمولة <b>${f} دج</b> — يدفع الزبون <b>${fmt(a + f)}</b> — المتاح: ${fmt(st.rem)}`;
+  $("fxPrev").innerHTML = f === null
+    ? "⚠️ أقل من الحد الأدنى"
+    : `العمولة <b>${f} دج</b> — يدفع الزبون <b>${fmt(a + f)}</b>`;
 }
+
+function fbPrev() {
+  if (!$("fbFace")) return;
+  const face = Math.floor(num("fbFace")), paid = r2(num("fbPaid"));
+  if (!face || !paid) { $("fbPrev").textContent = ""; return; }
+  const diff = r2(face - paid);
+  $("fbPrev").innerHTML = diff > 0
+    ? `الخصم: <b class="pos">${fmt(diff)}</b> — نسبة الدفع: <b>${(paid / face * 100).toFixed(1)}%</b>`
+    : diff < 0 ? `⚠️ المدفوع أكثر من القيمة الاسمية` : `دفع كامل`;
+}
+
 function renderCartAll() {
   renderCart();
   const cs = $("saleCust"), cur = cs.value;
   cs.innerHTML = '<option value="">-- اختر زبوناً --</option>' + S.customers.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (دين: ${fmt(custDebt(c.id))})</option>`).join("");
   cs.value = cur;
-  const canCredit = isOwner() || (me() && me().credit);
+  const canCredit = isOwner() || me().credit;
   const credOpt = $("payType").querySelector('[value="credit"]');
   if (credOpt) credOpt.disabled = !canCredit;
   if (!canCredit) $("payType").value = "cash";
   $("custBox").classList.toggle("hide", $("payType").value !== "credit");
   fxPrev();
 }
+
 function renderProducts() {
   if (!$("search")) return;
   const q = $("search").value.trim().toLowerCase(), qc = normCode(q);
@@ -565,41 +905,54 @@ function renderProducts() {
     if (q && !PROV[pv].includes(q) && !pv.toLowerCase().includes(q)) continue;
     h += `<div class="pcard flexy" data-act="flexy" data-prov="${pv}">
       <div class="ptag">📱 فليكسي</div><b>${PROV[pv]}</b>
-      <small>شحن حسب المبلغ — عمولة حسب الشريحة</small>
-      <span class="stk">المتاح: ${fmt(flexyStock(pv).rem)}</span></div>`;
+      <small>${tiersText(pv)}</small></div>`;
   }
   $("grid").innerHTML = h || '<div class="empty">لا منتجات</div>';
 }
+
 function renderSessions() {
   if (!$("sessList")) return;
   const o = isOwner(), u = me();
   const LBL = { open: "⏸ معلقة", closed: "✅ مغلقة", voided: "❌ ملغاة", returned: "↩️ مرتجعة" };
-  const list = S.sales.filter(s => (o || s.sellerId === u.id) && (sessFilter === "all" || s.status === sessFilter));
+  const list = S.sales.filter(s => LBL[s.status] && (o || s.sellerId === u.id) && (sessFilter === "all" || s.status === sessFilter));
   $("sessList").innerHTML = list.slice(0, 100).map(s => {
     const tot = s.total ?? r2(sum(s.items, i => i.qty * i.price));
     const names = s.items.map(i => esc(i.name) + " ×" + i.qty).join("، ");
     let acts = "";
     if (s.status === "open") {
-      acts = `<button class="small primary" data-act="resume" data-id="${s.id}">استئناف</button>`;
-      if (o || s.sellerId === u.id) acts += ` <button class="small danger" data-act="voidS" data-id="${s.id}">إلغاء</button>`;
+      acts = `<button class="small primary" data-act="resume" data-id="${s.id}" type="button">استئناف</button>`;
+      if (o || s.sellerId === u.id) acts += ` <button class="small danger" data-act="voidS" data-id="${s.id}" type="button">إلغاء</button>`;
     }
-    if (s.status === "closed" && o) acts = `<button class="small danger" data-act="giveBack" data-id="${s.id}">↩️ إرجاع</button>`;
+    if (s.status === "closed" && o) acts = `<button class="small danger" data-act="giveBack" data-id="${s.id}" type="button">↩️ إرجاع</button>`;
     return `<div class="line"><div><b>${fmt(tot)}</b> <span class="badge">${LBL[s.status]}</span> <span class="badge">${s.payType === "credit" ? "📝 دين" : "💵 نقداً"}</span>
         <small>${names}</small><small>${new Date(s.date).toLocaleString("ar-DZ", { dateStyle: "short", timeStyle: "short" })} — ${esc(s.seller)}</small></div>
       <div class="qty">${acts}</div></div>`;
   }).join("") || '<div class="empty">لا جلسات</div>';
 }
+
 function renderHome() {
   if (!$("kpis")) return;
   const st = stats($("homePeriod").value);
   const k = (l, v, c = "") => `<div class="kpi"><small>${l}</small><b class="${c}">${v}</b></div>`;
-  $("kpis").innerHTML = k("🧾 المبيعات", fmt(st.rev), "info") + k("💹 الربح الإجمالي", fmt(st.gross), "pos") + k("💸 المصاريف", fmt(st.exp + st.fixed), "neg") + k("📈 صافي الربح", fmt(st.net), st.net >= 0 ? "pos" : "neg") + k("🧮 عدد الفواتير", st.count) + k("🧾 متوسط الفاتورة", fmt(st.avg)) + k("📊 هامش الربح", st.margin + " %") + k("↩️ المرتجعات", st.retCount + " · " + fmt(st.retAmt), "warn");
+  $("kpis").innerHTML =
+    k("🧾 المبيعات", fmt(st.rev), "info") +
+    k("💹 الربح الإجمالي", fmt(st.gross), "pos") +
+    k("💸 المصاريف", fmt(st.exp + st.fixed), "neg") +
+    k("📈 صافي الربح", fmt(st.net), st.net >= 0 ? "pos" : "neg") +
+    k("🧮 عدد الفواتير", st.count) +
+    k("🧾 متوسط الفاتورة", fmt(st.avg)) +
+    k("📊 هامش الربح", st.margin + " %") +
+    k("↩️ المرتجعات", st.retCount + " · " + fmt(st.retAmt), "warn");
+
   const max = Math.max(1, ...Object.values(st.cats).map(c => c.rev));
   $("catBars").innerHTML = Object.keys(CATS).filter(c => st.cats[c]).map(c => {
     const x = st.cats[c];
     return `<div class="bar"><div class="bl"><span>${CATS[c]}</span><span>${fmt(x.rev)} · ربح ${fmt(x.rev - x.cogs)}</span></div><div class="bt"><i style="width:${(x.rev / max * 100).toFixed(0)}%"></i></div></div>`;
   }).join("") || '<div class="empty">لا مبيعات في هذه الفترة</div>';
-  $("boxBal").innerHTML = Object.keys(BOXES).map(b => `<div class="line"><b>${BOXES[b]}</b><b class="${boxBal(b) >= 0 ? "pos" : "neg"}">${fmt(boxBal(b))}</b></div>`).join("");
+
+  const bb = boxBalances();
+  $("boxBal").innerHTML = Object.keys(BOXES).map(b =>
+    `<div class="line"><b>${BOXES[b]}</b><b class="${bb[b] >= 0 ? "pos" : "neg"}">${fmt(bb[b])}</b></div>`).join("");
 }
 
 /* ================= الشراء ================= */
@@ -611,11 +964,12 @@ function isTobaccoSelected() {
 function syncPurchase() {
   if (!$("pProd")) return;
   const pid = $("pProd").value;
-  const isNew = pid === "__new";
-  $("pNew").classList.toggle("hide", !isNew);
+  $("pNew").classList.toggle("hide", pid !== "__new");
   const tob = isTobaccoSelected();
-  $("pTobFields").classList.toggle("hide", !tob); $("pSimpleFields").classList.toggle("hide", tob);
-  $("pTobPrices").classList.toggle("hide", !tob); $("pSimplePrices").classList.toggle("hide", tob);
+  $("pTobFields").classList.toggle("hide", !tob);
+  $("pSimpleFields").classList.toggle("hide", tob);
+  $("pTobPrices").classList.toggle("hide", !tob);
+  $("pSimplePrices").classList.toggle("hide", tob);
   purPrev();
 }
 function purPrev() {
@@ -639,27 +993,41 @@ function purPrev() {
 function renderPurchaseForm() {
   if (!isOwner() || !$("pProd")) return;
   const curPid = $("pProd").value;
-  $("pProd").innerHTML = '<option value="__new">➕ منتج جديد</option>' + S.products.map(p => `<option value="${esc(p.id)}"${p.id === curPid ? " selected" : ""}>${esc(p.name)}</option>`).join("");
+  $("pProd").innerHTML = '<option value="__new">➕ منتج جديد</option>' +
+    S.products.map(p => `<option value="${esc(p.id)}"${p.id === curPid ? " selected" : ""}>${esc(p.name)}</option>`).join("");
   syncPurchase();
 }
+
 function savePurchase() {
   if (!isOwner()) return;
   const pid = $("pProd").value, isNew = pid === "__new", tob = isTobaccoSelected();
   const unitName = $("pUnitName").value.trim(), units = Math.floor(num("pUnits")), unitCost = r2(num("pUnitCost"));
-  const min = Math.max(0, Math.floor(num("pMin") || 10)), exp = $("pExp").value || null, box = $("pBox").value;
-  let barcode = $("pBarcode").value.trim();
+  const min = Math.max(0, Math.floor(num("pMin") || 10)), exp = $("pExp").value || null;
+  const barcode = $("pBarcode").value.trim();
   if (!(units > 0) || !(unitCost > 0) || !unitName) return toast("أكمل البيانات");
-  let totalPieces, costPerPiece, boxes = 0, cigsPerBox = 0, cigsPerCart = 0;
+
+  let totalPieces, boxes = 0, cigsPerBox = 0, cigsPerCart = 0, upp = 0;
   let priceCig = 0, priceBox = 0, priceCart = 0, priceBase = 0, priceUnit = 0;
+
   if (tob) {
-    boxes = Math.floor(num("pTobBoxes")) || 10; cigsPerBox = Math.floor(num("pTobCigs")) || 20; cigsPerCart = boxes * cigsPerBox;
-    priceCig = r2(num("pPriceCig")); priceBox = r2(num("pPriceBox")); priceCart = r2(num("pPriceCart"));
-    totalPieces = units * cigsPerCart; costPerPiece = r4(unitCost / cigsPerCart);
+    boxes = Math.floor(num("pTobBoxes")) || 10;
+    cigsPerBox = Math.floor(num("pTobCigs")) || 20;
+    cigsPerCart = boxes * cigsPerBox;
+    priceCig = r2(num("pPriceCig"));
+    priceBox = r2(num("pPriceBox"));
+    priceCart = r2(num("pPriceCart"));
+    if (!(priceCig > 0) || !(priceBox > 0)) return toast("أدخل سعر بيع السيجارة والعلبة");
+    totalPieces = units * cigsPerCart;
   } else {
-    const upp = Math.floor(num("pUpp")); priceBase = r2(num("pPriceBase")); priceUnit = r2(num("pPriceUnit"));
-    totalPieces = units * upp; costPerPiece = r4(unitCost / upp);
+    upp = Math.floor(num("pUpp"));
+    priceBase = r2(num("pPriceBase"));
+    priceUnit = r2(num("pPriceUnit"));
+    if (!(upp > 0)) return toast("أدخل عدد القطع في الوحدة");
+    if (!(priceBase > 0)) return toast("أدخل سعر بيع القطعة");
+    totalPieces = units * upp;
   }
   const totalCost = r2(units * unitCost);
+
   let p;
   if (isNew) {
     const name = $("pName").value.trim(), base = $("pBase").value.trim();
@@ -668,198 +1036,281 @@ function savePurchase() {
     S.products.push(p);
   } else {
     p = P(pid);
+    if (!p) return toast("المنتج غير موجود");
     if (barcode) p.barcode = barcode;
   }
+
   p.avgCost = r4((p.stock * p.avgCost + totalCost) / (p.stock + totalPieces));
-  p.stock = r2(p.stock + totalPieces); p.minStock = min; if (exp) p.expiry = exp;
+  p.stock = r2(p.stock + totalPieces);
+  p.minStock = min;
+  if (exp) p.expiry = exp;
+
+  let setOk = true;
   if (tob) {
-    setU(p, "Cigarette", 1, priceCig); setU(p, "Boîte", cigsPerBox, priceBox); setU(p, unitName, cigsPerCart, priceCart > 0 ? priceCart : r2(priceBox * boxes));
+    setOk = setU(p, "Cigarette", 1, priceCig) && setOk;
+    setOk = setU(p, "Boîte", cigsPerBox, priceBox) && setOk;
+    setOk = setU(p, unitName, cigsPerCart, priceCart > 0 ? priceCart : r2(priceBox * boxes)) && setOk;
   } else {
-    setU(p, p.base, 1, priceBase); if (p.base !== unitName) setU(p, unitName, Math.floor(num("pUpp")), priceUnit > 0 ? priceUnit : r2(priceBase * Math.floor(num("pUpp"))));
+    setOk = setU(p, p.base, 1, priceBase) && setOk;
+    if (p.base !== unitName) setOk = setU(p, unitName, upp, priceUnit > 0 ? priceUnit : r2(priceBase * upp)) && setOk;
   }
-  S.purchases.unshift({ id: uid("b"), date: new Date().toISOString(), pid: p.id, name: p.name, unitName, units, qty: totalPieces, upp: tob ? cigsPerCart : Math.floor(num("pUpp")), tob: !!tob, boxes: tob ? boxes : 0, cigsPerBox: tob ? cigsPerBox : 0, unitCost, total: totalCost, box, by: me().name });
+  if (!setOk) return toast("⚠️ تعذر ضبط بعض الوحدات");
+  mark("products", p);
+
+  const pur = {
+    id: uid("b"), date: new Date().toISOString(), pid: p.id, name: p.name, unitName, units, qty: totalPieces,
+    upp: tob ? cigsPerCart : upp, tob: !!tob, boxes: tob ? boxes : 0, cigsPerBox: tob ? cigsPerBox : 0,
+    unitCost, total: totalCost, box: $("pBox").value, by: me().name, base: p.base
+  };
+  S.purchases.unshift(pur);
+  mark("purchases", pur);
   audit(`شراء ${units} ${unitName} من ${p.name}`);
-  save(); renderAll(); toast(`✅ أُضيف ${totalPieces} ${p.base}`);
+  commit(); renderAll(); toast(`✅ أُضيف ${totalPieces} ${p.base}`);
 }
+
 function saveFlexyBuy() {
   if (!isOwner()) return;
   const pv = $("fbProv").value, face = Math.floor(num("fbFace")), paid = r2(num("fbPaid")), type = $("fbType").value;
   if (!(face > 0) || !(paid > 0)) return toast("أدخل القيم");
-  S.flexyBuys.unshift({ id: uid("fb"), provider: pv, face, paid, type, box: "box_flexy", date: new Date().toISOString() });
-  save(); renderAll(); toast("✅ تم");
+  const fb = { id: uid("fb"), provider: pv, face, paid, type, box: "box_flexy", date: new Date().toISOString() };
+  S.flexyBuys.unshift(fb);
+  mark("flexyBuys", fb);
+  audit(`شراء رصيد ${PROV[pv]} بقيمة ${fmt(face)}`);
+  commit(); renderAll(); toast("✅ تم");
 }
+
 function paySup(pv) {
   if (!isOwner()) return;
   const amt = r2(+($("sp_" + pv)?.value || 0)), d = supDebt(pv);
   if (!(amt > 0) || amt > d + 0.001) return toast("مبلغ غير صالح");
-  S.supPays.unshift({ id: uid("sp"), provider: pv, amount: amt, date: new Date().toISOString() });
-  save(); renderAll(); toast("✅ تم السداد");
+  const sp = { id: uid("sp"), provider: pv, amount: amt, date: new Date().toISOString() };
+  S.supPays.unshift(sp);
+  mark("supPays", sp);
+  audit(`سداد ${fmt(amt)} لمزود ${PROV[pv]}`);
+  commit(); renderAll(); toast("✅ تم السداد");
 }
+
 function renderCommRows() {
   if (!$("cmProv")) return;
   const pv = $("cmProv").value, t = [...S.comm[pv]].sort((a, b) => a.min - b.min);
-  $("cmRows").innerHTML = t.map((x, i) => `<div class="grid2"><div class="field"><label>من (دج)</label><input class="cmMin" type="number" value="${x.min}"></div><div class="field"><label>العمولة (دج)</label><input class="cmFee" type="number" value="${x.fee}"></div></div>`).join("");
+  $("cmRows").innerHTML = t.map(x =>
+    `<div class="grid2"><div class="field"><label>من (دج)</label><input class="cmMin" type="number" value="${x.min}" min="0" step="1"></div><div class="field"><label>العمولة (دج)</label><input class="cmFee" type="number" value="${x.fee}" min="0" step="0.01"></div></div>`).join("");
 }
+
 function saveComm() {
   if (!isOwner()) return;
   const pv = $("cmProv").value;
-  const mins = [...document.querySelectorAll(".cmMin")].map(i => +i.value), fees = [...document.querySelectorAll(".cmFee")].map(i => +i.value);
+  const mins = [...document.querySelectorAll(".cmMin")].map(i => +i.value);
+  const fees = [...document.querySelectorAll(".cmFee")].map(i => +i.value);
   const tiers = [];
-  for (let i = 0; i < mins.length; i++) tiers.push({ min: Math.floor(mins[i]), fee: r2(fees[i]) });
+  for (let i = 0; i < mins.length; i++) {
+    if (!(mins[i] >= 0) || !(fees[i] >= 0)) return toast("قيم العمولات يجب أن تكون صفراً أو أكثر");
+    tiers.push({ min: Math.floor(mins[i]), fee: r2(fees[i]) });
+  }
   S.comm[pv] = tiers.sort((a, b) => a.min - b.min);
-  save(); renderAll(); toast("✅ تم");
+  mark("settings", { id: "comm", ...S.comm });
+  commit(); renderAll(); toast("✅ تم");
 }
+
 function renderStock() {
   if (!isOwner() || !$("stockList")) return;
   renderPurchaseForm();
-  $("stockList").innerHTML = S.products.map(p => `<div class="line"><div><b>${esc(p.name)}</b> <span class="badge">${CATS[p.category] || ""}</span><small>${p.units.map(u => esc(u.name) + ": " + fmt(u.price)).join(" · ")}</small><small>📦 ${esc(stockText(p))} — تكلفة: ${fmt(p.avgCost)}</small></div><div class="qty"><button class="small" data-act="editPrice" data-pid="${p.id}">✏️ السعر</button><button class="small" data-act="editBar" data-pid="${p.id}">🔢</button></div></div>`).join("") || '<div class="empty">لا منتجات</div>';
-  $("supList").innerHTML = Object.keys(PROV).map(pv => { const st = flexyStock(pv), d = supDebt(pv); return `<div class="line"><div><b>${PROV[pv]}</b><small>المتاح: ${fmt(st.rem)}</small><small>دين: <b class="${d > 0 ? "warn" : "pos"}">${fmt(d)}</b></small></div>${d > 0 ? `<div class="qty"><input id="sp_${pv}" type="number" placeholder="مبلغ" style="width:80px"><button class="small primary" data-act="supPay" data-p="${pv}">سداد</button></div>` : ""}</div>`; }).join("");
-  $("purList").innerHTML = S.purchases.slice(0, 15).map(p => `<div class="line"><div><b>${esc(p.name)}</b><small>${p.units} ${esc(p.unitName)} = ${p.qty} ${esc(p.base||"")}</small></div><b class="neg">${fmt(p.total)}</b></div>`).join("") || '<div class="empty">لا مشتريات</div>';
+  $("stockList").innerHTML = S.products.map(p =>
+    `<div class="line"><div><b>${esc(p.name)}</b> <span class="badge">${CATS[p.category] || ""}</span><small>${p.units.map(u => esc(u.name) + ": " + fmt(u.price)).join(" · ")}</small><small>📦 ${esc(stockText(p))} — تكلفة: ${fmt(p.avgCost)}</small></div><div class="qty"><button class="small" data-act="editPrice" data-pid="${p.id}" type="button">✏️ السعر</button><button class="small" data-act="editBar" data-pid="${p.id}" type="button">🔢</button></div></div>`).join("") || '<div class="empty">لا منتجات</div>';
+  $("supList").innerHTML = Object.keys(PROV).map(pv => {
+    const d = supDebt(pv);
+    return `<div class="line"><div><b>${PROV[pv]}</b><small>دين: <b class="${d > 0 ? "warn" : "pos"}">${fmt(d)}</b></small></div>${d > 0 ? `<div class="qty"><input id="sp_${pv}" type="number" placeholder="مبلغ" style="width:80px" inputmode="decimal" min="0" step="0.01"><button class="small primary" data-act="supPay" data-p="${pv}" type="button">سداد</button></div>` : ""}</div>`;
+  }).join("");
+  $("purList").innerHTML = S.purchases.slice(0, 15).map(p =>
+    `<div class="line"><div><b>${esc(p.name)}</b><small>${p.units} ${esc(p.unitName)} = ${p.qty} ${esc(p.base || "")}</small></div><b class="neg">${fmt(p.total)}</b></div>`).join("") || '<div class="empty">لا مشتريات</div>';
 }
-function renderSettings() {
-  if (!isOwner() || !$("usersList")) return;
-  $("usersList").innerHTML = (S.users||[]).map(u => `<div class="line"><div><b>${esc(u.name)}</b> <span class="badge">${u.role === "owner" ? "مالك" : "عامل"}</span>${u.code ? `<small style="color:var(--g)">كود الدعوة: ${u.code}</small>` : ''}</div></div>`).join("");
-  $("custList").innerHTML = S.customers.map(c => { const d = custDebt(c.id); return `<div class="line"><div><b>${esc(c.name)}</b><small>الدين: <b class="${d > 0 ? "warn" : "pos"}">${fmt(d)}</b></small></div>${d > 0 ? `<div class="qty"><input id="pay_${c.id}" type="number" placeholder="مبلغ" style="width:80px"><button class="small primary" data-act="pay" data-id="${c.id}">سداد</button></div>` : ""}</div>`; }).join("") || '<div class="empty">لا زبائن</div>';
-  $("fixList").innerHTML = S.fixed.map(f => `<div class="line"><div><b>${esc(f.title)}</b><small>${fmt(f.amount)} شهرياً</small></div><div class="qty"><button class="small danger" data-act="fixStop" data-id="${f.id}">⛔ إيقاف</button></div></div>`).join("") || '<div class="empty">لا مصاريف</div>';
-  $("exList").innerHTML = S.expenses.slice(0, 15).map(e => `<div class="line"><div><b>${esc(e.title)}</b></div><b class="neg">${fmt(e.amount)}</b></div>`).join("") || '<div class="empty">لا مصاريف</div>';
-  $("auditList").innerHTML = S.audit.slice(0, 20).map(a => `<div class="line"><div><b>${esc(a.by)}</b><small>${esc(a.a)}</small></div></div>`).join("") || '<div class="empty">فارغ</div>';
-}
-function addCust() { const name = $("cName").value.trim(); if (!name) return toast("أدخل الاسم"); S.customers.push({ id: uid("c"), name, phone: $("cPhone").value.trim() }); save(); renderAll(); toast("✅ تم"); }
-function payCust(id) { const amt = r2(+($("pay_" + id)?.value || 0)), d = custDebt(id); if (!(amt > 0) || amt > d + 0.001) return toast("مبلغ غير صالح"); S.payments.unshift({ id: uid("pm"), customerId: id, amount: amt, date: new Date().toISOString() }); save(); renderAll(); toast("✅ تم"); }
-function addFixed() { const t = $("fixTitle").value.trim(), a = r2(num("fixAmt")); if (!t || !(a > 0)) return toast("أدخل البند والمبلغ"); S.fixed.push({ id: uid("f"), title: t, amount: a, box: $("fixBox").value, start: $("fixStart").value || today(), end: null }); save(); renderAll(); toast("✅ تم"); }
-function stopFixed(id) { const f = S.fixed.find(x => x.id === id); if (f && !f.end) { f.end = today(); save(); renderAll(); toast("⛔ تم"); } }
-function addExp() { const a = r2(num("exAmt")); if (!(a > 0)) return toast("أدخل المبلغ"); S.expenses.unshift({ id: uid("e"), date: new Date().toISOString(), title: $("exTitle").value, amount: a, box: $("exBox").value, note: $("exNote").value.trim() }); save(); renderAll(); toast("✅ تم"); }
 
-// إضافة العامل (توليد كود)
+/* ================= العمال ================= */
 async function addUser() {
   if (!isOwner()) return;
-  const n = $("uName").value.trim();
-  if (!n) return toast("أدخل الاسم");
-  
-  const code = "W-" + Math.random().toString(36).substring(2, 7).toUpperCase();
-  const newStaff = { id: uid("w"), name: n, role: "staff", code: code, active: true, credit: $("uCredit").value === "true" };
-  
-  S.users = S.users || [];
-  S.users.push(newStaff);
-  
-  await setDoc(doc(db, "shops", S.shopId), { staff: S.users }, { merge: true });
-  
-  audit("أضاف عاملاً: " + n);
-  $("uName").value = "";
+  const name = $("uName").value.trim();
+  const login = $("uLogin").value.trim().toLowerCase();
+  const pass = $("uPass").value;
+  const credit = $("uCredit").value === "true";
+  const limit = credit ? r2($("uLimit")?.value || 0) : 0;
+  const code = shopCode();
+
+  if (!name || name.length > 60) return toast("أدخل اسم العامل (60 حرفاً كحد أقصى)");
+  if (!/^[a-z0-9_]{2,20}$/.test(login)) return toast("اسم الدخول بالأحرف الإنجليزية والأرقام فقط");
+  if (pass.length < 6 || pass.length > 128) return toast("كلمة السر بين 6 و128 حرفاً");
+  if (!(limit >= 0)) return toast("حد الدين غير صالح");
+  if (!code) return toast("تعذر تحديد كود المحل");
+
+  const ca = creatorAuth();
+  let cred;
+  try {
+    cred = await createUserWithEmailAndPassword(ca, staffEmail(login, code), pass);
+  } catch (e) {
+    await signOut(ca).catch(() => {});
+    return toast(e.code === "auth/email-already-in-use" ? "اسم الدخول مستخدم، اختر اسماً آخر" : "تعذر إنشاء الحساب");
+  }
+
+  const newUid = cred.user.uid;
+  try {
+    await setDoc(doc(db, "users", newUid), {
+      shopId: S.shopId, role: "staff", name, credit, creditLimit: limit, active: true
+    });
+  } catch (e) {
+    console.error(e);
+    try { await deleteUser(cred.user); }
+    catch (delErr) { audit(`⚠️ فشل حذف حساب يتيم: ${login}.${code}`); }
+    await signOut(ca).catch(() => {});
+    return toast("⚠️ تعذر حفظ العامل، لم يُنشأ الحساب");
+  }
+  await signOut(ca).catch(() => {});
+
+  const member = { id: newUid, name, credit, creditLimit: limit, active: true };
+  S.staff.push(member);
+  mark("staff", member);
+  audit("أضاف عاملاً: " + name);
+  await commit();
+
+  $("uName").value = ""; $("uLogin").value = ""; $("uPass").value = ""; if ($("uLimit")) $("uLimit").value = "";
   renderAll();
-  alert(`✅ تم إضافة العامل: ${n}\n\nكود الدعوة الخاص به هو:\n${code}\n\nأعطِ هذا الكود للعامل ليسجل به.`);
+  sheet("✅ تم إنشاء حساب العامل", `
+    <p class="muted">أعطِ العامل هذه البيانات الثلاثة لتسجيل الدخول:</p>
+    <div class="field"><label for="showCode">كود المحل</label><input id="showCode" dir="ltr" readonly value="${esc(code)}"></div>
+    <div class="field"><label for="showLogin">اسم الدخول</label><input id="showLogin" dir="ltr" readonly value="${esc(login)}"></div>
+    <div class="muted">كلمة السر: التي حددتها أنت</div>
+    <button class="wide primary" style="margin-top:12px" data-act="closeSheet" type="button">تم</button>`);
 }
 
-// تسجيل دخول العمال
-$("goToStaffLogin")?.addEventListener("click", () => {
-  $("loginScreen").classList.add("hide");
-  $("staffAuthScreen").classList.remove("hide");
-});
-$("backToOwnerLoginBtn")?.addEventListener("click", () => {
-  $("staffAuthScreen").classList.add("hide");
-  $("loginScreen").classList.remove("hide");
-});
-$("showStaffRegisterBtn")?.addEventListener("click", () => {
-  $("staffLoginForm").classList.add("hide");
-  $("staffRegisterForm").classList.remove("hide");
-});
-$("backToStaffLoginBtn")?.addEventListener("click", () => {
-  $("staffRegisterForm").classList.add("hide");
-  $("staffLoginForm").classList.remove("hide");
-});
+async function toggleStaff(id) {
+  if (!isOwner()) return;
+  const s = S.staff.find(x => x.id === id);
+  if (!s) return;
+  s.active = !s.active;
+  mark("staff", s);
+  markRef(doc(db, "users", id), { active: s.active });
+  audit((s.active ? "فعّل" : "أوقف") + " العامل " + s.name);
+  await commit(); renderAll(); toast(s.active ? "✅ تم التفعيل" : "⛔ تم الإيقاف");
+}
 
-// دالة الدخول للعامل
-$("staffLoginBtn")?.addEventListener("click", async () => {
-  const username = $("staffUsername").value.trim().toLowerCase();
-  const password = $("staffPassword").value;
-  if (!username || !password) return toast("أدخل البيانات");
-  
-  try {
-    const fakeEmail = `${username}@madhal.app`;
-    const cred = await signInWithEmailAndPassword(auth, fakeEmail, password);
-    
-    const userSnap = await getDoc(doc(db, "users", cred.user.uid));
-    if (!userSnap.exists() || userSnap.data().role !== 'staff') {
-      await signOut(auth);
-      throw new Error("هذا الحساب ليس حساب عامل");
-    }
-    
-    S.shopId = userSnap.data().shopId;
-    S.role = 'staff';
-    S.userName = userSnap.data().name;
-    S.userId = cred.user.uid;
-    
-    await loadFromFirebase(S.shopId);
-    $("staffAuthScreen").classList.add("hide");
-    $("appScreen").classList.remove("hide");
-    initSelects(); renderAll();
-    toast("✅ مرحباً بك");
-  } catch (e) {
-    $("staffAuthError").textContent = e.message;
-  }
-});
+/* ================= الزبائن والمصاريف ================= */
+function addCust() {
+  const name = $("cName").value.trim();
+  if (!name) return toast("أدخل الاسم");
+  const c = { id: uid("c"), name, phone: $("cPhone").value.trim() };
+  S.customers.push(c);
+  mark("customers", c);
+  commit(); renderAll(); toast("✅ تم");
+}
 
-// دالة تسجيل عامل جديد
-$("staffRegisterBtn")?.addEventListener("click", async () => {
-  const username = $("regStaffUsername").value.trim().toLowerCase();
-  const password = $("regStaffPassword").value;
-  const code = $("regStaffCode").value.trim().toUpperCase();
-  
-  if (!username || !password || !code) return toast("أدخل جميع البيانات");
-  if (password.length < 6) return toast("كلمة السر 6 أحرف على الأقل");
-  
-  try {
-    const shopsSnap = await getDocs(collection(db, "shops"));
-    let targetShop = null;
-    
-    for (const shopDoc of shopsSnap.docs) {
-      const shopData = shopDoc.data();
-      if (shopData.staff && shopData.staff.some(s => s.code === code && s.active)) {
-        targetShop = { id: shopDoc.id, staff: shopData.staff.find(s => s.code === code) };
-        break;
-      }
-    }
-    
-    if (!targetShop) throw new Error("كود الدعوة غير صحيح أو مستخدم");
-    
-    const fakeEmail = `${username}@madhal.app`;
-    const userCred = await createUserWithEmailAndPassword(auth, fakeEmail, password);
-    
-    await setDoc(doc(db, "users", userCred.user.uid), {
-      shopId: targetShop.id,
-      role: "staff",
-      name: targetShop.staff.name,
-      active: true
-    });
-    
-    const updatedStaff = targetShop.staff.map(s => s.code === code ? { ...s, code: null } : s);
-    await setDoc(doc(db, "shops", targetShop.id), { staff: updatedStaff }, { merge: true });
-    
-    toast("✅ تم إنشاء الحساب! جاري الدخول...");
-    setTimeout(() => { location.reload(); }, 1500);
-    
-  } catch (e) {
-    $("staffAuthError").textContent = e.message;
+function payCust(id) {
+  const amt = r2(+($("pay_" + id)?.value || 0)), d = custDebt(id);
+  if (!(amt > 0) || amt > d + 0.001) return toast("مبلغ غير صالح");
+  const pm = { id: uid("pm"), customerId: id, amount: amt, date: new Date().toISOString() };
+  S.payments.unshift(pm);
+  mark("payments", pm);
+  const c = S.customers.find(x => x.id === id);
+  audit(`سدّد ${c ? c.name : "زبون"} ${fmt(amt)}`);
+  commit(); renderAll(); toast("✅ تم");
+}
+
+function addFixed() {
+  const t = $("fixTitle").value.trim(), a = r2(num("fixAmt"));
+  const start = $("fixStart").value || today();
+  if (!t || !(a > 0)) return toast("أدخل البند والمبلغ");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return toast("تاريخ البداية غير صالح");
+  const f = { id: uid("f"), title: t, amount: a, box: $("fixBox").value, start, end: null };
+  S.fixed.push(f);
+  mark("fixed", f);
+  audit("أضاف مصروفاً ثابتاً: " + t);
+  commit(); renderAll(); toast("✅ تم");
+}
+
+function stopFixed(id) {
+  const f = S.fixed.find(x => x.id === id);
+  if (f && !f.end) {
+    f.end = today();
+    mark("fixed", f);
+    audit("أوقف مصروفاً ثابتاً: " + f.title);
+    commit(); renderAll(); toast("⛔ تم");
   }
-});
+}
+
+function addExp() {
+  const a = r2(num("exAmt"));
+  if (!(a > 0)) return toast("أدخل المبلغ");
+  const title = $("exTitle").value;
+  const e = { id: uid("e"), date: new Date().toISOString(), title, amount: a, box: $("exBox").value, note: $("exNote").value.trim() };
+  S.expenses.unshift(e);
+  mark("expenses", e);
+  audit(`مصروف ${title} ${fmt(a)}`);
+  commit(); renderAll(); toast("✅ تم");
+}
+
+/* ================= النسخ الاحتياطي ================= */
+function exportBk() {
+  const data = {
+    name: S.name, exportedAt: new Date().toISOString(), comm: S.comm,
+    products: S.products, sales: S.sales, customers: S.customers, payments: S.payments,
+    purchases: S.purchases, expenses: S.expenses, fixed: S.fixed, flexyBuys: S.flexyBuys, supPays: S.supPays,
+    staff: S.staff.map(s => ({ id: s.id, name: s.name, credit: s.credit, creditLimit: s.creditLimit, active: s.active })),
+    audit: S.audit
+  };
+  const a = document.createElement("a");
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+  a.href = url;
+  a.download = "backup-" + today() + ".json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ================= الإعدادات ================= */
+function renderSettings() {
+  if (!isOwner() || !$("usersList")) return;
+
+  $("usersList").innerHTML = `<div class="muted">كود المحل: <b dir="ltr">${esc(shopCode())}</b></div>` +
+    (S.staff.map(u => {
+      const creditTxt = u.credit
+        ? "📝 يبيع بالدين" + (u.creditLimit > 0 ? ` (حد ${fmt(u.creditLimit)})` : " (بلا حد)")
+        : "💵 نقداً فقط";
+      return `<div class="line"><div><b>${esc(u.name)}</b> <span class="badge">${creditTxt}</span> ${u.active ? "" : '<span class="badge bad">موقوف</span>'}</div>
+      <div class="qty"><button class="small ${u.active ? "danger" : "primary"}" data-act="toggleStaff" data-id="${u.id}" type="button">${u.active ? "إيقاف" : "تفعيل"}</button></div></div>`;
+    }).join("") || '<div class="empty">لا عمال</div>');
+
+  $("custList").innerHTML = S.customers.map(c => {
+    const d = custDebt(c.id);
+    return `<div class="line"><div><b>${esc(c.name)}</b><small>الدين: <b class="${d > 0 ? "warn" : "pos"}">${fmt(d)}</b></small></div>${d > 0 ? `<div class="qty"><input id="pay_${c.id}" type="number" placeholder="مبلغ" style="width:80px" inputmode="decimal" min="0" step="0.01"><button class="small primary" data-act="pay" data-id="${c.id}" type="button">سداد</button></div>` : ""}</div>`;
+  }).join("") || '<div class="empty">لا زبائن</div>';
+
+  $("fixList").innerHTML = S.fixed.filter(f => !f.end).map(f =>
+    `<div class="line"><div><b>${esc(f.title)}</b><small>${fmt(f.amount)} شهرياً</small></div><div class="qty"><button class="small danger" data-act="fixStop" data-id="${f.id}" type="button">⛔ إيقاف</button></div></div>`).join("") || '<div class="empty">لا مصاريف</div>';
+
+  $("exList").innerHTML = S.expenses.slice(0, 15).map(e =>
+    `<div class="line"><div><b>${esc(e.title)}</b></div><b class="neg">${fmt(e.amount)}</b></div>`).join("") || '<div class="empty">لا مصاريف</div>';
+
+  $("auditList").innerHTML = S.audit.slice(0, 20).map(a =>
+    `<div class="line"><div><b>${esc(a.by)}</b><small>${esc(a.a)}</small></div></div>`).join("") || '<div class="empty">فارغ</div>';
+}
 
 /* ================= التنقل ================= */
 function go(sec) {
   if (!isOwner() && OWNER_ONLY.includes(sec)) sec = "products";
   document.querySelectorAll(".sec").forEach(s => s.classList.toggle("active", s.id === "sec-" + sec));
   document.querySelectorAll("[data-nav]").forEach(t => t.classList.toggle("on", t.dataset.nav === sec));
-  renderAll(); window.scrollTo(0, 0);
+  renderAll();
+  window.scrollTo(0, 0);
 }
+
 function renderAll() {
   if (!$("roleTxt")) return;
   const o = isOwner(), u = me();
-  $("roleTxt").textContent = (o ? "👑 " : "👷 ") + u.name + " — " + (o ? "مالك" : "عامل");
+  $("roleTxt").textContent = (o ? "👑 " : "👷 ") + u.name + " — " + (o ? "مالك" : "عامل") + " — " + shopCode();
   document.querySelectorAll(".owner-only").forEach(x => x.classList.toggle("hide", !o));
   const cur = (document.querySelector(".sec.active") || { id: "sec-products" }).id.slice(4);
   if (!o && OWNER_ONLY.includes(cur)) return go("products");
-  const R = { home: renderHome, products: renderProducts, cart: renderCartAll, sessions: renderSessions, stock: renderStock, settings: renderSettings };
+  const R = { home: renderHome, products: renderProducts, cart: renderCartAll,
+              sessions: renderSessions, stock: renderStock, settings: renderSettings };
   try { if (R[cur]) R[cur](); } catch (err) { console.error(err); }
 }
+
 function initSelects() {
   if ($("fxProv")) $("fxProv").innerHTML = Object.keys(PROV).map(p => `<option value="${p}">${PROV[p]}</option>`).join("");
   if ($("fbProv")) $("fbProv").innerHTML = Object.keys(PROV).map(p => `<option value="${p}">${PROV[p]}</option>`).join("");
@@ -872,83 +1323,78 @@ document.addEventListener("click", e => {
   const nav = e.target.closest("[data-nav]");
   if (nav) { go(nav.dataset.nav); return; }
   const chip = e.target.closest("[data-chip]");
-  if (chip) { filter = chip.dataset.chip; document.querySelectorAll("[data-chip]").forEach(c => c.classList.toggle("on", c === chip)); renderProducts(); return; }
+  if (chip) {
+    filter = chip.dataset.chip;
+    document.querySelectorAll("[data-chip]").forEach(c => c.classList.toggle("on", c === chip));
+    renderProducts();
+    return;
+  }
   const sf = e.target.closest("[data-sf]");
-  if (sf) { sessFilter = sf.dataset.sf; document.querySelectorAll("[data-sf]").forEach(c => c.classList.toggle("on", c === sf)); renderSessions(); return; }
+  if (sf) {
+    sessFilter = sf.dataset.sf;
+    document.querySelectorAll("[data-sf]").forEach(c => c.classList.toggle("on", c === sf));
+    renderSessions();
+    return;
+  }
   const b = e.target.closest("[data-act]");
   if (!b) return;
   const d = b.dataset;
-  if (d.act === "genBarcode") { const t = $(d.target); if (!t) return; t.value = genInternalBarcode(); toast("🎲 مولّد"); return; }
+  if (d.act === "genBarcode") {
+    const t = $(d.target);
+    if (!t) return;
+    t.value = genInternalBarcode();
+    toast("🎲 مولّد");
+    return;
+  }
   const A = {
-    add: () => addProduct(d.pid), unit: () => { closeSheet(); addProduct(d.pid, +d.idx); }, flexy: () => { $("fxProv").value = d.prov; fxPrev(); go("cart"); },
-    qty: () => changeQty(+d.i, +d.d), rm: () => { cart.splice(+d.i, 1); renderAll(); }, clearCart: () => { cart = []; renderAll(); },
-    scan: () => openScanner(d.target), closeCam: () => closeScanner(), closeSheet: () => closeSheet(), addFlexy, hold, checkout, resume: () => resume(d.id),
-    voidS: () => voidSess(d.id), giveBack: () => giveBack(d.id), savePurchase, saveFlexyBuy, supPay: () => paySup(d.p), saveComm,
-    editPrice: () => openPrice(d.pid), savePrice: () => savePrice(d.pid), editBar: () => openBar(d.pid), saveBar: () => saveBar(d.pid),
-    link: () => doLink(d.code), hideLink: () => $("linkBox").classList.add("hide"), addCust, pay: () => payCust(d.id),
-    addFixed, fixStop: () => stopFixed(d.id), addExp, addUser
+    add: () => addProduct(d.pid),
+    unit: () => { closeSheet(); addProduct(d.pid, +d.idx); },
+    flexy: () => { $("fxProv").value = d.prov; fxPrev(); go("cart"); },
+    qty: () => changeQty(+d.i, +d.d),
+    rm: () => { cart.splice(+d.i, 1); renderAll(); },
+    clearCart: () => { cart = []; cartHoldId = null; renderAll(); },
+    scan: () => openScanner(d.target),
+    closeCam: () => closeScanner(),
+    closeSheet: () => closeSheet(),
+    addFlexy, hold, checkout,
+    resume: () => resume(d.id),
+    voidS: () => voidSess(d.id),
+    giveBack: () => giveBack(d.id),
+    savePurchase, saveFlexyBuy,
+    supPay: () => paySup(d.p),
+    saveComm,
+    editPrice: () => openPrice(d.pid),
+    savePrice: () => savePrice(d.pid),
+    editBar: () => openBar(d.pid),
+    saveBar: () => saveBar(d.pid),
+    link: () => doLink(d.code),
+    hideLink: () => $("linkBox").classList.add("hide"),
+    addCust,
+    pay: () => payCust(d.id),
+    addFixed,
+    fixStop: () => stopFixed(d.id),
+    addExp,
+    addUser,
+    toggleStaff: () => toggleStaff(d.id),
+    exportBk,
+    logout: () => signOut(auth)
   };
   if (A[d.act]) A[d.act]();
 });
+
 document.addEventListener("input", e => {
   const k = e.target.dataset.prev;
-  if (k === "pur") purPrev(); else if (k === "fx") fxPrev();
+  if (k === "pur") purPrev();
+  else if (k === "fx") fxPrev();
+  else if (k === "fb") fbPrev();
   if (e.target.id === "search") renderProducts();
 });
+
 document.addEventListener("change", e => {
   const id = e.target.id;
-  if (id === "homePeriod") renderHome(); else if (id === "payType") renderCartAll();
-  else if (id === "pProd" || id === "pCat") syncPurchase(); else if (id === "cmProv") renderCommRows();
-  else if (id === "fxProv") fxPrev(); else if (id === "bkFile") importBk(e.target.files[0]);
+  if (id === "homePeriod") renderHome();
+  else if (id === "payType") renderCartAll();
+  else if (id === "pProd" || id === "pCat") syncPurchase();
+  else if (id === "cmProv") renderCommRows();
+  else if (id === "fxProv") fxPrev();
 });
-
-/* ================= Auth & Init ================= */
-$("loginBtn").onclick = async () => {
-  $("loginError").textContent = "";
-  try {
-    const cred = await signInWithEmailAndPassword(auth, $("loginEmail").value, $("loginPassword").value);
-    S.shopId = "shop_" + cred.user.uid.substring(0, 8);
-    S.userId = cred.user.uid;
-    S.role = "owner";
-    S.userName = "المالك";
-    await loadFromFirebase(S.shopId);
-    $("loginScreen").classList.add("hide");
-    $("appScreen").classList.remove("hide");
-    initSelects(); renderAll(); toast("✅ تم الاتصال بالسحابة");
-  } catch (e) { $("loginError").textContent = e.message; }
-};
-onAuthStateChanged(auth, async (user) => {
-  if (user) {
-    // تحقق مما إذا كان عاملاً أو مالكاً
-    const userSnap = await getDoc(doc(db, "users", user.uid));
-    if (userSnap.exists()) {
-      const data = userSnap.data();
-      S.shopId = data.shopId;
-      S.role = data.role;
-      S.userName = data.name || "مستخدم";
-      S.userId = user.uid;
-      await loadFromFirebase(S.shopId);
-      $("loginScreen").classList.add("hide");
-      $("staffAuthScreen").classList.add("hide");
-      $("appScreen").classList.remove("hide");
-      initSelects(); renderAll();
-      return;
-    }
-    // إذا لم يوجد في users، فهو مالك جديد
-    S.shopId = "shop_" + user.uid.substring(0, 8);
-    S.userId = user.uid;
-    S.role = "owner";
-    S.userName = "المالك";
-    await loadFromFirebase(S.shopId);
-    $("loginScreen").classList.add("hide");
-    $("staffAuthScreen").classList.add("hide");
-    $("appScreen").classList.remove("hide");
-    initSelects(); renderAll();
-  } else {
-    $("loginScreen").classList.remove("hide");
-    $("staffAuthScreen").classList.add("hide");
-    $("appScreen").classList.add("hide");
-    $("blockScreen").classList.add("hide");
-  }
-});
-$("blockLogout").onclick = () => signOut(auth);
