@@ -20,8 +20,24 @@
   </div>
 </noscript>
 
-<!-- التنبيهات — خارج كل الشاشات -->
+<!-- التنبيهات — خارج كل الشاشات لتظهر في شاشات الدخول أيضاً -->
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<!-- 0) شاشة إنشاء حساب تاجر جديد -->
+<div id="signupScreen" class="screen hide">
+  <div class="login-box">
+    <div class="logo" aria-hidden="true">🏪</div>
+    <h2>إنشاء حساب تاجر</h2>
+    <p>تجربة مجانية 7 أيام</p>
+    <input id="suShopName" placeholder="اسم المحل" aria-label="اسم المحل" autocomplete="organization" maxlength="100">
+    <input id="suEmail" type="email" placeholder="البريد الإلكتروني" dir="ltr" autocomplete="email" aria-label="البريد الإلكتروني" maxlength="254">
+    <input id="suPassword" type="password" placeholder="كلمة السر (6 أحرف على الأقل)" dir="ltr" autocomplete="new-password" aria-label="كلمة السر" minlength="6" maxlength="128">
+    <input id="suPassword2" type="password" placeholder="تأكيد كلمة السر" dir="ltr" autocomplete="new-password" aria-label="تأكيد كلمة السر" maxlength="128">
+    <button id="suBtn" class="primary wide" type="button">إنشاء الحساب</button>
+    <button id="backToLoginBtn" class="wide" type="button" style="background:transparent;border:none;color:var(--muted)">رجوع للدخول</button>
+    <div id="suError" class="neg" style="text-align:center" role="alert"></div>
+  </div>
+</div>
 
 <!-- 1) شاشة دخول المالك -->
 <div id="loginScreen" class="screen">
@@ -32,6 +48,7 @@
     <input id="loginPassword" type="password" placeholder="كلمة السر" dir="ltr" autocomplete="current-password" aria-label="كلمة السر" maxlength="128">
     <button id="loginBtn" class="primary wide" type="button">دخول المالك</button>
     <button id="goToStaffLogin" class="wide" type="button">دخول كعامل</button>
+    <button id="goToSignup" class="wide" type="button" style="background:transparent;border:1px dashed var(--line);color:var(--green)">إنشاء حساب تاجر جديد</button>
     <div id="loginError" class="neg" style="text-align:center" role="alert"></div>
   </div>
 </div>
@@ -51,7 +68,7 @@
   </div>
 </div>
 
-<!-- 3) شاشة الحجب -->
+<!-- 3) شاشة الحجب (عند انتهاء الاشتراك) -->
 <div id="blockScreen" class="screen hide">
   <div class="login-box">
     <div class="logo" aria-hidden="true">⛔</div>
@@ -63,7 +80,7 @@
   </div>
 </div>
 
-<!-- 4) التطبيق -->
+<!-- 4) التطبيق (المالك أو العامل) -->
 <div id="appScreen" class="hide">
   <header class="top">
     <div class="brand">
@@ -136,7 +153,10 @@
       <div class="card">
         <div class="grid2">
           <div class="field"><label for="payType">نوع الدفع</label>
-            <select id="payType"><option value="cash">💵 نقداً</option><option value="credit">📝 دين</option></select>
+            <select id="payType">
+              <option value="cash">💵 نقداً</option>
+              <option value="credit">📝 دين</option>
+            </select>
           </div>
           <div class="field" id="custBox"><label for="saleCust">الزبون</label><select id="saleCust"></select></div>
         </div>
@@ -299,7 +319,6 @@
     <section id="sec-settings" class="sec">
       <h2>الإعدادات</h2>
 
-      <!-- الزبائن -->
       <div class="card owner-only">
         <h3>👤 الزبائن والديون</h3>
         <div class="grid2">
@@ -310,7 +329,6 @@
         <div id="custList" style="margin-top:10px"></div>
       </div>
 
-      <!-- العمال -->
       <div class="card owner-only">
         <h3>👥 العمال</h3>
         <div class="grid2">
@@ -329,7 +347,6 @@
         <div id="usersList" style="margin-top:10px"></div>
       </div>
 
-      <!-- مصاريف ثابتة -->
       <div class="card owner-only">
         <h3>📅 مصاريف شهرية ثابتة</h3>
         <div class="grid2">
@@ -348,7 +365,6 @@
         <div id="fixList" style="margin-top:10px"></div>
       </div>
 
-      <!-- مصروف لمرة واحدة -->
       <div class="card owner-only">
         <h3>💸 مصروف لمرة واحدة</h3>
         <div class="grid2">
