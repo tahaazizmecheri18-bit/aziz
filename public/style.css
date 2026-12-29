@@ -28,8 +28,9 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* هامش سفلي كافٍ لأزرار التنقل + أي شريط سفلي */
 body {
-  padding: 68px 0 120px;
+  padding: 68px 0 140px;
 }
 
 .hide {
@@ -126,7 +127,7 @@ button:disabled {
 
 /* ============ المدخلات ============ */
 
-input, select {
+input, select, textarea {
   width: 100%;
   font-family: inherit;
   font-size: 15px;
@@ -142,7 +143,7 @@ input::placeholder {
   color: #aaaaaa;
 }
 
-input:focus, select:focus {
+input:focus, select:focus, textarea:focus {
   outline: none;
   border-color: var(--green2);
 }
@@ -263,6 +264,13 @@ h3 {
   font-size: 15px;
   margin: 0 0 10px;
   font-weight: 700;
+}
+
+h4 {
+  font-size: 14px;
+  margin: 12px 0 8px;
+  font-weight: 700;
+  color: #333;
 }
 
 .card {
@@ -533,6 +541,11 @@ h3 {
   color: var(--red);
 }
 
+.badge.pos {
+  background: #e1eee6;
+  color: var(--green);
+}
+
 .badge[dir="ltr"] {
   letter-spacing: 0.3px;
   font-family: 'Courier New', monospace;
@@ -620,7 +633,64 @@ h3 {
 .empty {
   text-align: center;
   color: var(--muted);
-  padding: 32px 12px;
+  padding: 24px 12px;
+  font-size: 14px;
+}
+
+/* ============ تقرير المنتجات ============ */
+
+#repSummary {
+  background: var(--bg);
+  border: 1px solid #eeeeee;
+  border-radius: 8px;
+  padding: 10px 12px;
+  line-height: 1.9;
+}
+
+#repTopQty, #repTopProfit {
+  border: 1px solid #eeeeee;
+  border-radius: 8px;
+  padding: 4px 12px;
+}
+
+#repTopQty .line, #repTopProfit .line {
+  padding: 9px 0;
+}
+
+#repTopQty .badge, #repTopProfit .badge {
+  font-size: 12px;
+  padding: 3px 9px;
+}
+
+/* ============ قائمة الصناديق ============ */
+
+#boxesList .line code {
+  background: #f0f0f0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: #555555;
+}
+
+/* ============ العمولات (من/إلى/العمولة) ============ */
+
+#cmRows .grid3 {
+  margin-top: 0;
+  margin-bottom: 8px;
+  align-items: end;
+}
+
+#cmRows .grid3 .field {
+  margin-bottom: 0;
+}
+
+#cmRows .grid3 label {
+  font-size: 11px;
+  margin-bottom: 3px;
+}
+
+#cmRows .grid3 input {
+  padding: 9px 11px;
   font-size: 14px;
 }
 
