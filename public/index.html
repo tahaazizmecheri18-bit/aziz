@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1f5c4a">
-<meta name="description" content="نظام إدارة متاجر التبغ والكوسميتيك - الجزائر">
 <title>مدير المحل</title>
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
@@ -15,37 +14,36 @@
   <div style="position:fixed;inset:0;z-index:999;background:#f4f4f4;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center;font-family:Cairo,sans-serif">
     <div>
       <h2 style="color:#1f5c4a">⚠️ JavaScript معطّل</h2>
-      <p>هذا التطبيق يحتاج JavaScript للعمل. فعّله من إعدادات المتصفح ثم أعد تحميل الصفحة.</p>
+      <p>فعّل JavaScript من إعدادات المتصفح ثم أعد تحميل الصفحة.</p>
     </div>
   </div>
 </noscript>
 
-<!-- التنبيهات — خارج كل الشاشات -->
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<!-- 0) شاشة إنشاء حساب تاجر -->
+<!-- شاشة إنشاء حساب تاجر -->
 <div id="signupScreen" class="screen hide">
   <div class="login-box">
     <div class="logo" aria-hidden="true">🏪</div>
     <h2>إنشاء حساب تاجر</h2>
     <p>تجربة مجانية 7 أيام</p>
-    <input id="suShopName" placeholder="اسم المحل" aria-label="اسم المحل" autocomplete="organization" maxlength="100">
-    <input id="suEmail" type="email" placeholder="البريد الإلكتروني" dir="ltr" autocomplete="email" aria-label="البريد الإلكتروني" maxlength="254">
-    <input id="suPassword" type="password" placeholder="كلمة السر (6 أحرف على الأقل)" dir="ltr" autocomplete="new-password" aria-label="كلمة السر" minlength="6" maxlength="128">
-    <input id="suPassword2" type="password" placeholder="تأكيد كلمة السر" dir="ltr" autocomplete="new-password" aria-label="تأكيد كلمة السر" maxlength="128">
+    <input id="suShopName" placeholder="اسم المحل" maxlength="100" autocomplete="organization">
+    <input id="suEmail" type="email" placeholder="البريد الإلكتروني" dir="ltr" maxlength="254" autocomplete="email">
+    <input id="suPassword" type="password" placeholder="كلمة السر (6 أحرف على الأقل)" dir="ltr" minlength="6" maxlength="128" autocomplete="new-password">
+    <input id="suPassword2" type="password" placeholder="تأكيد كلمة السر" dir="ltr" maxlength="128" autocomplete="new-password">
     <button id="suBtn" class="primary wide" type="button">إنشاء الحساب</button>
     <button id="backToLoginBtn" class="wide" type="button" style="background:transparent;border:none;color:var(--muted)">رجوع للدخول</button>
     <div id="suError" class="neg" style="text-align:center" role="alert"></div>
   </div>
 </div>
 
-<!-- 1) شاشة دخول المالك -->
+<!-- شاشة دخول المالك -->
 <div id="loginScreen" class="screen">
   <div class="login-box">
     <div class="logo" aria-hidden="true">🏪</div>
     <h2>مدير المحل</h2>
-    <input id="loginEmail" type="email" placeholder="البريد الإلكتروني" dir="ltr" autocomplete="email" aria-label="البريد الإلكتروني" maxlength="254">
-    <input id="loginPassword" type="password" placeholder="كلمة السر" dir="ltr" autocomplete="current-password" aria-label="كلمة السر" maxlength="128">
+    <input id="loginEmail" type="email" placeholder="البريد الإلكتروني" dir="ltr" maxlength="254" autocomplete="email">
+    <input id="loginPassword" type="password" placeholder="كلمة السر" dir="ltr" maxlength="128" autocomplete="current-password">
     <button id="loginBtn" class="primary wide" type="button">دخول المالك</button>
     <button id="goToStaffLogin" class="wide" type="button">دخول كعامل</button>
     <button id="goToSignup" class="wide" type="button" style="background:transparent;border:1px dashed var(--line);color:var(--green)">إنشاء حساب تاجر جديد</button>
@@ -53,22 +51,22 @@
   </div>
 </div>
 
-<!-- 2) شاشة دخول العامل -->
+<!-- شاشة دخول العامل -->
 <div id="staffAuthScreen" class="screen hide">
   <div class="login-box">
     <div class="logo" aria-hidden="true">👷</div>
     <h2>دخول العامل</h2>
-    <p>الحساب يُنشئه المالك. استخدم البيانات الثلاثة التي أعطاك إياها.</p>
-    <input id="staffShop" placeholder="كود المحل" dir="ltr" autocomplete="off" aria-label="كود المحل" maxlength="40">
-    <input id="staffUsername" placeholder="اسم الدخول" dir="ltr" autocomplete="username" aria-label="اسم الدخول" maxlength="20">
-    <input id="staffPassword" type="password" placeholder="كلمة السر" dir="ltr" autocomplete="current-password" aria-label="كلمة السر" maxlength="128">
+    <p>استخدم البيانات الثلاثة التي أعطاك إياها المالك.</p>
+    <input id="staffShop" placeholder="كود المحل" dir="ltr" maxlength="40" autocomplete="off">
+    <input id="staffUsername" placeholder="اسم الدخول" dir="ltr" maxlength="20" autocomplete="username">
+    <input id="staffPassword" type="password" placeholder="كلمة السر" dir="ltr" maxlength="128" autocomplete="current-password">
     <button id="staffLoginBtn" class="primary wide" type="button">دخول</button>
     <button id="backToOwnerLoginBtn" class="wide" type="button" style="background:transparent;border:none;color:var(--muted)">رجوع لدخول المالك</button>
     <div id="staffAuthError" class="neg" style="text-align:center" role="alert"></div>
   </div>
 </div>
 
-<!-- 3) شاشة الحجب (انتهاء الاشتراك) -->
+<!-- شاشة الحجب -->
 <div id="blockScreen" class="screen hide">
   <div class="login-box">
     <div class="logo" aria-hidden="true">⛔</div>
@@ -80,24 +78,21 @@
   </div>
 </div>
 
-<!-- 4) التطبيق -->
+<!-- التطبيق -->
 <div id="appScreen" class="hide">
   <header class="top">
     <div class="brand">
       <div class="logo" aria-hidden="true">🏪</div>
-      <div>
-        <b>مدير المحل</b>
-        <small id="roleTxt"></small>
-      </div>
+      <div><b>مدير المحل</b><small id="roleTxt"></small></div>
     </div>
     <div class="top-r">
-      <button class="ibtn owner-only" data-nav="settings" type="button" aria-label="الإعدادات" title="الإعدادات">⚙️</button>
-      <button class="ibtn" data-act="logout" type="button" aria-label="تسجيل الخروج" title="تسجيل الخروج">⏻</button>
+      <button class="ibtn owner-only" data-nav="settings" type="button" aria-label="الإعدادات">⚙️</button>
+      <button class="ibtn" data-act="logout" type="button" aria-label="تسجيل الخروج">⏻</button>
     </div>
   </header>
 
   <main>
-    <!-- ============ الرئيسية ============ -->
+    <!-- ============ الرئيسية + التقرير ============ -->
     <section id="sec-home" class="sec">
       <div class="row between">
         <h2>الرئيسية</h2>
@@ -111,21 +106,44 @@
       <div class="kpis" id="kpis"></div>
       <div class="card"><h3>🗂️ حسب القسم</h3><div id="catBars"></div></div>
       <div class="card"><h3>🏦 أرصدة الصناديق</h3><div id="boxBal"></div></div>
+
+      <!-- تقرير المنتجات -->
+      <div class="card owner-only">
+        <h3>📊 تقرير المنتجات</h3>
+        <div class="grid2">
+          <div class="field"><label for="repMode">نوع التقرير</label>
+            <select id="repMode">
+              <option value="today">يومي</option>
+              <option value="month">شهري</option>
+              <option value="custom">مخصص</option>
+            </select>
+          </div>
+          <div class="field hide" id="repCustomFromBox"><label for="repFrom">من تاريخ</label><input id="repFrom" type="date"></div>
+          <div class="field hide" id="repCustomToBox"><label for="repTo">إلى تاريخ</label><input id="repTo" type="date"></div>
+        </div>
+        <div class="muted" id="repSummary" style="margin-bottom:10px"></div>
+
+        <h4 style="margin:14px 0 8px;font-size:14px">🔥 الأكثر مبيعاً (بالكمية)</h4>
+        <div id="repTopQty"></div>
+
+        <h4 style="margin:14px 0 8px;font-size:14px">💰 الأكثر ربحاً (بالدينار)</h4>
+        <div id="repTopProfit"></div>
+      </div>
     </section>
 
     <!-- ============ المنتجات ============ -->
     <section id="sec-products" class="sec active">
       <h2>المنتجات</h2>
       <div class="row">
-        <input id="search" placeholder="🔍 ابحث بالاسم أو الباركود" aria-label="بحث" autocomplete="off">
+        <input id="search" placeholder="🔍 ابحث بالاسم أو الباركود" autocomplete="off">
         <button class="ibtn" data-act="scan" data-target="sell" type="button" aria-label="مسح باركود">📷</button>
       </div>
       <div class="chips" role="tablist" aria-label="تصنيفات المنتجات">
-        <button class="chip on" data-chip="all" type="button" role="tab">الكل</button>
-        <button class="chip" data-chip="tobacco" type="button" role="tab">🚬 تبغ</button>
-        <button class="chip" data-chip="cosmetics" type="button" role="tab">💄 كوسميتيك</button>
-        <button class="chip" data-chip="other" type="button" role="tab">🛒 أخرى</button>
-        <button class="chip" data-chip="flexy" type="button" role="tab">📱 فليكسي</button>
+        <button class="chip on" data-chip="all" type="button">الكل</button>
+        <button class="chip" data-chip="tobacco" type="button">🚬 تبغ</button>
+        <button class="chip" data-chip="cosmetics" type="button">💄 كوسميتيك</button>
+        <button class="chip" data-chip="other" type="button">🛒 أخرى</button>
+        <button class="chip" data-chip="flexy" type="button">📱 فليكسي</button>
       </div>
       <div class="grid" id="grid"></div>
       <button class="wide primary owner-only" data-nav="stock" type="button">➕ شراء / إضافة منتج</button>
@@ -133,50 +151,33 @@
 
     <!-- ============ الكاشير ============ -->
     <section id="sec-cart" class="sec">
-      <div class="totalbar">
-        <span>الإجمالي</span>
-        <b id="cartTotal">0 دج</b>
-      </div>
+      <div class="totalbar"><span>الإجمالي</span><b id="cartTotal">0 دج</b></div>
       <div class="muted owner-only" id="cartProfit" style="margin:-6px 4px 12px"></div>
-
       <div class="row">
         <button class="wide" data-act="scan" data-target="sell" type="button">📷 مسح باركود</button>
         <button class="wide danger" data-act="clearCart" type="button">🗑️ تفريغ</button>
       </div>
       <div id="linkBox" class="card hide"></div>
-
-      <div class="card">
-        <h3>🛒 السلة <span id="cartCount"></span></h3>
-        <div id="cartList"></div>
-      </div>
-
+      <div class="card"><h3>🛒 السلة <span id="cartCount"></span></h3><div id="cartList"></div></div>
       <div class="card">
         <div class="grid2">
           <div class="field"><label for="payType">نوع الدفع</label>
-            <select id="payType">
-              <option value="cash">💵 نقداً</option>
-              <option value="credit">📝 دين</option>
-            </select>
+            <select id="payType"><option value="cash">💵 نقداً</option><option value="credit">📝 دين</option></select>
           </div>
           <div class="field" id="custBox"><label for="saleCust">الزبون</label><select id="saleCust"></select></div>
         </div>
         <div class="grid3" id="boxPrev"></div>
       </div>
-
       <div class="card">
         <h3>📱 شحن فليكسي</h3>
         <div class="grid2">
           <div class="field"><label for="fxProv">المزود</label><select id="fxProv" data-prev="fx"></select></div>
-          <div class="field"><label for="fxAmt">المبلغ المشحون (دج)</label><input id="fxAmt" type="number" inputmode="numeric" data-prev="fx" min="0" step="1"></div>
+          <div class="field"><label for="fxAmt">المبلغ المشحون (دج)</label><input id="fxAmt" type="number" inputmode="numeric" data-prev="fx" min="0"></div>
         </div>
-        <div class="card" style="background:var(--bg);margin-bottom:10px;padding:12px">
-          <small class="muted" style="display:block;margin-bottom:6px">شرائح العمولة</small>
-          <div id="feeTable" style="font-size:13px;line-height:1.9"></div>
-        </div>
+        <div class="muted" id="feeTable" style="margin:8px 0;font-size:13px;line-height:1.9"></div>
         <div class="muted" id="fxPrev" style="margin-bottom:8px"></div>
         <button class="wide purple" data-act="addFlexy" type="button">➕ أضف الشحن للسلة</button>
       </div>
-
       <div class="row">
         <button class="wide" data-act="hold" type="button">⏸ تعليق الفاتورة</button>
         <button class="wide primary" data-act="checkout" type="button">✅ إنهاء البيع</button>
@@ -186,12 +187,12 @@
     <!-- ============ الجلسات ============ -->
     <section id="sec-sessions" class="sec">
       <h2>الجلسات</h2>
-      <div class="chips" role="tablist" aria-label="تصفية الجلسات">
-        <button class="chip on" data-sf="all" type="button" role="tab">الكل</button>
-        <button class="chip" data-sf="open" type="button" role="tab">⏸ معلقة</button>
-        <button class="chip" data-sf="closed" type="button" role="tab">✅ مغلقة</button>
-        <button class="chip" data-sf="returned" type="button" role="tab">↩️ مرتجعة</button>
-        <button class="chip" data-sf="voided" type="button" role="tab">❌ ملغاة</button>
+      <div class="chips" role="tablist">
+        <button class="chip on" data-sf="all" type="button">الكل</button>
+        <button class="chip" data-sf="open" type="button">⏸ معلقة</button>
+        <button class="chip" data-sf="closed" type="button">✅ مغلقة</button>
+        <button class="chip" data-sf="returned" type="button">↩️ مرتجعة</button>
+        <button class="chip" data-sf="voided" type="button">❌ ملغاة</button>
       </div>
       <div class="card" id="sessList"></div>
     </section>
@@ -200,13 +201,13 @@
     <section id="sec-stock" class="sec">
       <h2>المخزون والشراء</h2>
 
+      <!-- شراء منتج -->
       <div class="card owner-only">
         <h3>🛒 شراء منتج</h3>
         <div class="field"><label for="pProd">المنتج</label><select id="pProd"></select></div>
-
         <div id="pNew" class="hide">
           <div class="grid2">
-            <div class="field"><label for="pName">اسم المنتج الجديد</label><input id="pName" placeholder="مثال: Marlboro Red" maxlength="120"></div>
+            <div class="field"><label for="pName">اسم المنتج الجديد</label><input id="pName" maxlength="120"></div>
             <div class="field"><label for="pCat">التصنيف</label>
               <select id="pCat">
                 <option value="tobacco">🚬 تبغ</option>
@@ -214,34 +215,31 @@
                 <option value="other">🛒 أخرى</option>
               </select>
             </div>
-            <div class="field"><label for="pBase">اسم القطعة الأساسية</label><input id="pBase" placeholder="سيجارة / قارورة / قطعة" maxlength="60"></div>
+            <div class="field"><label for="pBase">اسم القطعة الأساسية</label><input id="pBase" maxlength="60"></div>
           </div>
         </div>
 
         <div class="card" style="background:var(--bg);margin-bottom:10px">
           <h3 style="font-size:14px">📦 الوحدة المشتراة</h3>
           <div class="grid2">
-            <div class="field"><label for="pUnitName">اسم الوحدة المشتراة</label><input id="pUnitName" placeholder="غرطوشة / فاردو / كرتون" list="unitSuggest" maxlength="40">
+            <div class="field"><label for="pUnitName">اسم الوحدة المشتراة</label><input id="pUnitName" list="unitSuggest" maxlength="40">
               <datalist id="unitSuggest">
                 <option value="غرطوشة"></option><option value="فاردو"></option><option value="كرتون"></option>
                 <option value="علبة"></option><option value="عبوة"></option><option value="كيس"></option>
               </datalist>
             </div>
-            <div class="field"><label for="pUnits">عدد الوحدات المشتراة</label><input id="pUnits" type="number" inputmode="numeric" data-prev="pur" placeholder="5" min="1" step="1"></div>
-            <div class="field"><label for="pUnitCost">سعر الوحدة (شراء)</label><input id="pUnitCost" type="number" inputmode="decimal" data-prev="pur" placeholder="4500" min="0" step="0.01"></div>
+            <div class="field"><label for="pUnits">عدد الوحدات</label><input id="pUnits" type="number" inputmode="numeric" data-prev="pur" min="1"></div>
+            <div class="field"><label for="pUnitCost">سعر الوحدة (شراء)</label><input id="pUnitCost" type="number" inputmode="decimal" data-prev="pur" min="0" step="0.01"></div>
           </div>
-
           <div id="pTobFields" class="hide">
             <div class="grid2">
-              <div class="field"><label for="pTobBoxes">عدد العلب في الغرطوشة</label><input id="pTobBoxes" type="number" inputmode="numeric" data-prev="pur" value="10" min="1" step="1"></div>
-              <div class="field"><label for="pTobCigs">عدد السجائر في العلبة</label><input id="pTobCigs" type="number" inputmode="numeric" data-prev="pur" value="20" min="1" step="1"></div>
+              <div class="field"><label for="pTobBoxes">عدد العلب في الغرطوشة</label><input id="pTobBoxes" type="number" inputmode="numeric" data-prev="pur" value="10"></div>
+              <div class="field"><label for="pTobCigs">عدد السجائر في العلبة</label><input id="pTobCigs" type="number" inputmode="numeric" data-prev="pur" value="20"></div>
             </div>
           </div>
-
           <div id="pSimpleFields">
-            <div class="field"><label for="pUpp">عدد القطع في الوحدة</label><input id="pUpp" type="number" inputmode="numeric" data-prev="pur" placeholder="24" min="1" step="1"></div>
+            <div class="field"><label for="pUpp">عدد القطع في الوحدة</label><input id="pUpp" type="number" inputmode="numeric" data-prev="pur"></div>
           </div>
-
           <div class="muted" id="pPurPrev" style="margin-top:6px"></div>
         </div>
 
@@ -249,50 +247,58 @@
           <h3 style="font-size:14px">💵 أسعار البيع</h3>
           <div id="pTobPrices" class="hide">
             <div class="grid2">
-              <div class="field"><label for="pPriceCig">سعر بيع السيجارة</label><input id="pPriceCig" type="number" inputmode="decimal" data-prev="pur" placeholder="25" min="0" step="0.01"></div>
-              <div class="field"><label for="pPriceBox">سعر بيع العلبة</label><input id="pPriceBox" type="number" inputmode="decimal" data-prev="pur" placeholder="500" min="0" step="0.01"></div>
+              <div class="field"><label for="pPriceCig">سعر السيجارة</label><input id="pPriceCig" type="number" inputmode="decimal" data-prev="pur" min="0" step="0.01"></div>
+              <div class="field"><label for="pPriceBox">سعر العلبة</label><input id="pPriceBox" type="number" inputmode="decimal" data-prev="pur" min="0" step="0.01"></div>
             </div>
-            <div class="field"><label for="pPriceCart">سعر بيع الغرطوشة (اختياري)</label><input id="pPriceCart" type="number" inputmode="decimal" placeholder="5000" min="0" step="0.01"></div>
+            <div class="field"><label for="pPriceCart">سعر الغرطوشة (اختياري)</label><input id="pPriceCart" type="number" inputmode="decimal" min="0" step="0.01"></div>
           </div>
           <div id="pSimplePrices">
             <div class="grid2">
-              <div class="field"><label for="pPriceBase">سعر بيع القطعة</label><input id="pPriceBase" type="number" inputmode="decimal" data-prev="pur" placeholder="25" min="0" step="0.01"></div>
-              <div class="field"><label for="pPriceUnit">سعر بيع الوحدة (اختياري)</label><input id="pPriceUnit" type="number" inputmode="decimal" placeholder="600" min="0" step="0.01"></div>
+              <div class="field"><label for="pPriceBase">سعر بيع القطعة</label><input id="pPriceBase" type="number" inputmode="decimal" data-prev="pur" min="0" step="0.01"></div>
+              <div class="field"><label for="pPriceUnit">سعر بيع الوحدة (اختياري)</label><input id="pPriceUnit" type="number" inputmode="decimal" min="0" step="0.01"></div>
             </div>
           </div>
         </div>
 
         <div class="grid2">
-          <div class="field"><label for="pMin">حد التنبيه (بالقطعة)</label><input id="pMin" type="number" inputmode="numeric" value="40" min="0" step="1"></div>
+          <div class="field"><label for="pMin">حد التنبيه</label><input id="pMin" type="number" inputmode="numeric" value="40" min="0"></div>
           <div class="field"><label for="pExp">تاريخ الصلاحية</label><input id="pExp" type="date"></div>
-          <div class="field"><label for="pBox">يُخصم من</label>
-            <select id="pBox">
-              <option value="box_general">🏦 الصندوق العام</option>
-              <option value="box_tobacco">🚬 صندوق التبغ</option>
-            </select>
+          <!-- الصندوق: ديناميكي من صناديق المالك -->
+          <div class="field"><label for="pBox">يُخصم من الصندوق</label>
+            <select id="pBox"></select>
           </div>
           <div class="field"><label for="pBarcode">الباركود (اختياري)</label>
             <div class="row" style="margin:0">
-              <input id="pBarcode" dir="ltr" placeholder="اتركه فارغاً للتوليد" maxlength="30">
-              <button class="ibtn" data-act="scan" data-target="pBarcode" type="button" aria-label="مسح الباركود">📷</button>
-              <button class="ibtn" data-act="genBarcode" data-target="pBarcode" type="button" aria-label="توليد باركود" title="توليد">🎲</button>
+              <input id="pBarcode" dir="ltr" maxlength="30">
+              <button class="ibtn" data-act="scan" data-target="pBarcode" type="button" aria-label="مسح">📷</button>
+              <button class="ibtn" data-act="genBarcode" data-target="pBarcode" type="button" aria-label="توليد">🎲</button>
             </div>
           </div>
         </div>
         <button class="wide primary" data-act="savePurchase" type="button">✅ تسجيل الشراء</button>
       </div>
 
+      <!-- إدارة الصناديق -->
+      <div class="card owner-only">
+        <h3>🏦 إدارة الصناديق</h3>
+        <p class="muted" style="margin-bottom:10px">أنشئ صناديقك (مثال: صندوق التبغ، صندوق المشروبات، صندوق الكوسميتيك...) وكل منتج يُخصم من صندوقه.</p>
+        <div class="grid2">
+          <div class="field"><label for="newBoxName">اسم الصندوق</label><input id="newBoxName" placeholder="مثال: صندوق المشروبات" maxlength="40"></div>
+          <div class="field"><label for="newBoxIcon">رمز (اختياري)</label><input id="newBoxIcon" placeholder="🥤" maxlength="4"></div>
+        </div>
+        <button class="wide primary" data-act="addBox" type="button">➕ إضافة صندوق</button>
+        <div id="boxesList" style="margin-top:10px"></div>
+      </div>
+
+      <!-- شراء رصيد فليكسي -->
       <div class="card owner-only">
         <h3>📥 شراء رصيد فليكسي من المزود</h3>
         <div class="grid2">
           <div class="field"><label for="fbProv">المزود</label><select id="fbProv" data-prev="fb"></select></div>
-          <div class="field"><label for="fbFace">القيمة الاسمية</label><input id="fbFace" type="number" inputmode="numeric" data-prev="fb" min="1" step="1"></div>
+          <div class="field"><label for="fbFace">القيمة الاسمية</label><input id="fbFace" type="number" inputmode="numeric" data-prev="fb" min="1"></div>
           <div class="field"><label for="fbPaid">المبلغ المدفوع فعلاً</label><input id="fbPaid" type="number" inputmode="decimal" data-prev="fb" min="0" step="0.01"></div>
           <div class="field"><label for="fbType">طريقة الدفع</label>
-            <select id="fbType">
-              <option value="cash">💵 نقداً</option>
-              <option value="credit">📝 دين على المحل</option>
-            </select>
+            <select id="fbType"><option value="cash">💵 نقداً</option><option value="credit">📝 دين على المحل</option></select>
           </div>
         </div>
         <div class="muted" id="fbPrev" style="margin-bottom:8px"></div>
@@ -302,11 +308,15 @@
       <div class="card owner-only"><h3>📋 المخزون</h3><div id="stockList"></div></div>
       <div class="card owner-only"><h3>🏢 المزودون (فليكسي)</h3><div id="supList"></div></div>
 
+      <!-- العمولات بصيغة من X إلى Y -->
       <div class="card owner-only">
         <h3>⚙️ عمولات الفليكسي</h3>
         <div class="field"><label for="cmProv">المزود</label><select id="cmProv"></select></div>
         <div id="cmRows"></div>
-        <button class="wide" data-act="saveComm" type="button">💾 حفظ العمولات</button>
+        <div class="row" style="margin-top:10px">
+          <button class="wide" data-act="addCommRow" type="button">➕ إضافة شريحة</button>
+          <button class="wide primary" data-act="saveComm" type="button">💾 حفظ العمولات</button>
+        </div>
       </div>
 
       <div class="card owner-only"><h3>🧾 سجل المشتريات</h3><div id="purList"></div></div>
@@ -320,7 +330,7 @@
         <h3>👤 الزبائن والديون</h3>
         <div class="grid2">
           <div class="field"><label for="cName">الاسم</label><input id="cName" maxlength="80"></div>
-          <div class="field"><label for="cPhone">الهاتف</label><input id="cPhone" type="tel" dir="ltr" inputmode="tel" maxlength="20"></div>
+          <div class="field"><label for="cPhone">الهاتف</label><input id="cPhone" type="tel" dir="ltr" maxlength="20"></div>
         </div>
         <button class="wide primary" data-act="addCust" type="button">💾 إضافة زبون</button>
         <div id="custList" style="margin-top:10px"></div>
@@ -328,17 +338,15 @@
 
       <div class="card owner-only">
         <h3>👥 العمال</h3>
+        <p class="muted" style="margin-bottom:10px">اسم الدخول: أحرف إنجليزية صغيرة وأرقام فقط (بدون مسافات أو رموز).</p>
         <div class="grid2">
-          <div class="field"><label for="uName">اسم العامل</label><input id="uName" placeholder="مثال: أمين" maxlength="60"></div>
+          <div class="field"><label for="uName">اسم العامل</label><input id="uName" maxlength="60"></div>
           <div class="field"><label for="uCredit">يبيع بالدين؟</label>
-            <select id="uCredit">
-              <option value="false">❌ لا</option>
-              <option value="true">✅ نعم</option>
-            </select>
+            <select id="uCredit"><option value="false">❌ لا</option><option value="true">✅ نعم</option></select>
           </div>
-          <div class="field"><label for="uLogin">اسم الدخول</label><input id="uLogin" dir="ltr" placeholder="amine" autocomplete="off" maxlength="20" pattern="[a-z0-9_]{2,20}"></div>
-          <div class="field"><label for="uPass">كلمة السر</label><input id="uPass" type="password" dir="ltr" placeholder="6 أحرف على الأقل" autocomplete="new-password" minlength="6" maxlength="128"></div>
-          <div class="field"><label for="uLimit">حد الدين الأقصى (دج، 0 = بلا حد)</label><input id="uLimit" type="number" inputmode="numeric" placeholder="0" min="0" step="0.01"></div>
+          <div class="field"><label for="uLogin">اسم الدخول</label><input id="uLogin" dir="ltr" maxlength="20" pattern="[a-z0-9_]{2,20}" autocomplete="off" placeholder="amine"></div>
+          <div class="field"><label for="uPass">كلمة السر</label><input id="uPass" type="password" dir="ltr" minlength="6" maxlength="128" autocomplete="new-password"></div>
+          <div class="field"><label for="uLimit">حد الدين الأقصى (0 = بلا حد)</label><input id="uLimit" type="number" inputmode="numeric" min="0" step="0.01"></div>
         </div>
         <button class="wide primary" data-act="addUser" type="button">➕ إنشاء حساب عامل</button>
         <div id="usersList" style="margin-top:10px"></div>
@@ -347,15 +355,9 @@
       <div class="card owner-only">
         <h3>📅 مصاريف شهرية ثابتة</h3>
         <div class="grid2">
-          <div class="field"><label for="fixTitle">البند</label><input id="fixTitle" placeholder="كراء المحل" maxlength="80"></div>
+          <div class="field"><label for="fixTitle">البند</label><input id="fixTitle" maxlength="80"></div>
           <div class="field"><label for="fixAmt">المبلغ الشهري</label><input id="fixAmt" type="number" inputmode="decimal" min="0" step="0.01"></div>
-          <div class="field"><label for="fixBox">يُخصم من</label>
-            <select id="fixBox">
-              <option value="box_general">🏦 الصندوق العام</option>
-              <option value="box_tobacco">🚬 صندوق التبغ</option>
-              <option value="box_flexy">📱 صندوق الفليكسي</option>
-            </select>
-          </div>
+          <div class="field"><label for="fixBox">يُخصم من</label><select id="fixBox"></select></div>
           <div class="field"><label for="fixStart">تبدأ من</label><input id="fixStart" type="date"></div>
         </div>
         <button class="wide primary" data-act="addFixed" type="button">➕ إضافة مصروف ثابت</button>
@@ -367,21 +369,12 @@
         <div class="grid2">
           <div class="field"><label for="exTitle">البند</label>
             <select id="exTitle">
-              <option>إصلاح</option>
-              <option>نقل وتموين</option>
-              <option>ضرائب ورسوم</option>
-              <option>هدايا وضيافة</option>
-              <option>أخرى</option>
+              <option>إصلاح</option><option>نقل وتموين</option><option>ضرائب ورسوم</option>
+              <option>هدايا وضيافة</option><option>أخرى</option>
             </select>
           </div>
           <div class="field"><label for="exAmt">المبلغ</label><input id="exAmt" type="number" inputmode="decimal" min="0" step="0.01"></div>
-          <div class="field"><label for="exBox">يُخصم من</label>
-            <select id="exBox">
-              <option value="box_general">🏦 الصندوق العام</option>
-              <option value="box_tobacco">🚬 صندوق التبغ</option>
-              <option value="box_flexy">📱 صندوق الفليكسي</option>
-            </select>
-          </div>
+          <div class="field"><label for="exBox">يُخصم من</label><select id="exBox"></select></div>
           <div class="field"><label for="exNote">ملاحظة</label><input id="exNote" maxlength="120"></div>
         </div>
         <button class="wide primary" data-act="addExp" type="button">➕ تسجيل المصروف</button>
@@ -398,11 +391,11 @@
   </main>
 
   <nav class="tabbar" aria-label="التنقل الرئيسي">
-    <button data-nav="home" class="owner-only" type="button"><span class="ic" aria-hidden="true">📊</span>الرئيسية</button>
-    <button data-nav="products" type="button"><span class="ic" aria-hidden="true">📦</span>المنتجات</button>
+    <button data-nav="home" class="owner-only" type="button"><span class="ic">📊</span>الرئيسية</button>
+    <button data-nav="products" type="button"><span class="ic">📦</span>المنتجات</button>
     <button data-nav="cart" class="center" type="button" aria-label="السلة">🛒</button>
-    <button data-nav="sessions" type="button"><span class="ic" aria-hidden="true">🧾</span>الجلسات</button>
-    <button data-nav="stock" class="owner-only" type="button"><span class="ic" aria-hidden="true">🏬</span>المخزون</button>
+    <button data-nav="sessions" type="button"><span class="ic">🧾</span>الجلسات</button>
+    <button data-nav="stock" class="owner-only" type="button"><span class="ic">🏬</span>المخزون</button>
   </nav>
 
   <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shTitle">
@@ -421,7 +414,6 @@
   </div>
 </div>
 
-<!-- Firebase + app.js: نستخدم UMD ليعمل من file:// -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
