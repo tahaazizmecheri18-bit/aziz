@@ -40,6 +40,7 @@ const CATS = { tobacco: "🚬 تبغ", cosmetics: "💄 كوسميتيك", other
 const OWNER_ONLY = ["home", "stock", "settings"];
 const DEF_TIERS = [{ min: 100, fee: 10 }, { min: 500, fee: 20 }, { min: 1000, fee: 50 }];
 const COLLECTIONS = ["products", "sales", "customers", "expenses", "fixed", "purchases", "flexyBuys", "supPays", "payments"];
+const TRIAL_DAYS = 7;
 
 /* ================= أدوات ================= */
 const $ = id => document.getElementById(id);
@@ -68,7 +69,7 @@ function toast(m) {
 
 /* ================= الحالة ================= */
 let S = {
-  shopId: null, name: "محل", role: "owner", userId: null, userName: "المالك",
+  shopId: null, name: "محل", role: "owner", userId: null, userName: "",
   userCredit: false, userCreditLimit: 0,
   products: [], sales: [], customers: [], payments: [], purchases: [], expenses: [],
   fixed: [], supPays: [], flexyBuys: [], staff: [], audit: [], expiresAt: null,
@@ -159,6 +160,7 @@ function authError(msg) {
 function showLogin() {
   $("loginScreen").classList.remove("hide");
   $("staffAuthScreen").classList.add("hide");
+  $("signupScreen")?.classList.add("hide");
   $("appScreen").classList.add("hide");
   $("blockScreen").classList.add("hide");
   dirty.clear();
@@ -170,6 +172,7 @@ function showBlock() {
   $("blockScreen").classList.remove("hide");
   $("loginScreen").classList.add("hide");
   $("staffAuthScreen").classList.add("hide");
+  $("signupScreen")?.classList.add("hide");
   $("appScreen").classList.add("hide");
   $("blockMsg").textContent = `انتهى اشتراك ${S.name} في ${new Date(S.expiresAt).toLocaleDateString("ar-DZ")}`;
   stopListeners();
@@ -178,6 +181,7 @@ function showBlock() {
 function showApp() {
   $("loginScreen").classList.add("hide");
   $("staffAuthScreen").classList.add("hide");
+  $("signupScreen")?.classList.add("hide");
   $("blockScreen").classList.add("hide");
   $("appScreen").classList.remove("hide");
   initSelects();
@@ -211,7 +215,6 @@ function startListeners() {
       err => console.warn("snapshot " + c + ":", err)));
   }
 
-  // إعدادات العمولات
   unsubs.push(onSnapshot(doc(db, "shops", S.shopId, "settings", "comm"),
     snap => {
       if (snap.exists()) {
@@ -220,7 +223,6 @@ function startListeners() {
       }
     }, () => {}));
 
-  // حالة المستخدم الحالي (إيقاف فوري)
   if (S.userId) {
     unsubs.push(onSnapshot(doc(db, "users", S.userId),
       snap => {
@@ -231,7 +233,6 @@ function startListeners() {
       }, () => {}));
   }
 
-  // للمالك فقط: العمال وسجل الرقابة
   if (isOwner()) {
     unsubs.push(onSnapshot(collection(db, "shops", S.shopId, "staff"),
       snap => { S.staff = snap.docs.map(d => d.data()); try { renderSettings(); } catch (e) {} },
@@ -249,7 +250,7 @@ async function loadShop() {
     const shopSnap = await getDoc(doc(db, "shops", S.shopId));
     if (!shopSnap.exists()) {
       await signOut(auth);
-      authError("هذا المحل غير مُعدّ بعد");
+      authError("هذا المحل غير موجود");
       return false;
     }
     const sd = shopSnap.data();
@@ -283,15 +284,15 @@ async function loadShop() {
 async function enterSession(user) {
   try {
     const us = await getDoc(doc(db, "users", user.uid));
-    if (!us.exists() || !us.data().shopId || us.data().active === false) {
+    if (!us.exists() || !us.data().shopId || !us.data().name || us.data().active === false) {
       await signOut(auth);
-      authError("هذا الحساب غير مرتبط بمحل أو تم إيقافه");
+      authError("هذا الحساب غير مكتمل أو تم إيقافه");
       return;
     }
     const d = us.data();
     Object.assign(S, {
       shopId: d.shopId, role: d.role === "owner" ? "owner" : "staff",
-      userName: d.name || "مستخدم", userId: user.uid,
+      userName: d.name, userId: user.uid,
       userCredit: !!d.credit, userCreditLimit: Number(d.creditLimit) || 0
     });
     if (await loadShop()) showApp();
@@ -315,6 +316,71 @@ async function signIn(email, password) {
   catch (e) { authError("تعذر تسجيل الدخول، تحقق من البيانات"); }
 }
 
+/* ================= إنشاء حساب تاجر جديد ================= */
+function showSignup() {
+  $("loginScreen").classList.add("hide");
+  $("staffAuthScreen").classList.add("hide");
+  $("signupScreen")?.classList.remove("hide");
+}
+
+async function signupOwner() {
+  const shopName = $("suShopName").value.trim();
+  const email = $("suEmail").value.trim();
+  const pass = $("suPassword").value;
+  const pass2 = $("suPassword2").value;
+  const errEl = $("suError");
+  errEl.textContent = "";
+
+  if (!shopName || shopName.length > 100) return errEl.textContent = "أدخل اسم المحل (100 حرف كحد أقصى)";
+  if (!/^\S+@\S+\.\S+$/.test(email)) return errEl.textContent = "بريد إلكتروني غير صالح";
+  if (pass.length < 6) return errEl.textContent = "كلمة السر 6 أحرف على الأقل";
+  if (pass !== pass2) return errEl.textContent = "كلمتا السر غير متطابقتين";
+
+  const btn = $("suBtn");
+  btn.disabled = true;
+  btn.textContent = "جاري الإنشاء...";
+
+  let cred;
+  try {
+    cred = await createUserWithEmailAndPassword(auth, email, pass);
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = "إنشاء الحساب";
+    const msgs = {
+      "auth/email-already-in-use": "هذا البريد مستخدم بالفعل",
+      "auth/invalid-email": "بريد إلكتروني غير صالح",
+      "auth/weak-password": "كلمة السر ضعيفة جداً"
+    };
+    return errEl.textContent = msgs[e.code] || "تعذر إنشاء الحساب";
+  }
+
+  const uidNew = cred.user.uid;
+  const shopId = "shop_" + Math.random().toString(36).slice(2, 10);
+  const expiresAt = Date.now() + TRIAL_DAYS * 864e5;
+
+  try {
+    // 1. إنشاء المحل
+    await setDoc(doc(db, "shops", shopId), { name: shopName, expiresAt });
+    // 2. إنشاء وثيقة المستخدم (مالك)
+    await setDoc(doc(db, "users", uidNew), {
+      shopId, role: "owner", name: shopName,
+      credit: true, creditLimit: 0, active: true
+    });
+  } catch (e) {
+    console.error("signup:", e);
+    // حذف الحساب إذا فشلت الوثائق لتفادي حساب يتيم
+    try { await deleteUser(cred.user); } catch (_) {}
+    await signOut(auth).catch(() => {});
+    btn.disabled = false;
+    btn.textContent = "إنشاء الحساب";
+    return errEl.textContent = "تعذر حفظ البيانات، حاول مرة أخرى";
+  }
+
+  btn.disabled = false;
+  btn.textContent = "إنشاء الحساب";
+  // onAuthStateChanged سيتكفّل بالدخول تلقائياً
+}
+
 /* ================= ربط أحداث الدخول ================= */
 $("loginBtn").onclick = () => signIn($("loginEmail").value.trim(), $("loginPassword").value);
 
@@ -334,6 +400,14 @@ $("backToOwnerLoginBtn")?.addEventListener("click", () => {
   $("loginScreen").classList.remove("hide");
 });
 $("blockLogout").onclick = () => signOut(auth);
+
+// ربط أزرار التسجيل
+$("goToSignup")?.addEventListener("click", showSignup);
+$("backToLoginBtn")?.addEventListener("click", () => {
+  $("signupScreen")?.classList.add("hide");
+  $("loginScreen").classList.remove("hide");
+});
+$("suBtn")?.addEventListener("click", signupOwner);
 
 /* ================= الوحدات والمخزون ================= */
 function setU(p, name, factor, price) {
@@ -358,7 +432,7 @@ function stockText(p) {
 }
 
 function audit(a) {
-  const e = { id: uid("a"), date: new Date().toISOString(), by: me().name || "مجهول", byId: me().id, a };
+  const e = { id: uid("a"), date: new Date().toISOString(), by: me().name, byId: me().id, a };
   S.audit.unshift(e);
   mark("audit", e);
 }
